@@ -1,17 +1,37 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
-<h1 align="center">Smooth</h1>
+<h1 align="center">Smooth, my version</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="#what-i-changed">What I changed</a> · <a href="#what-it-costs">What it costs</a> · <a href="#privacy">Privacy</a> · <a href="#getting-it">Getting it</a> · <a href="#credits">Credits</a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
+This is my own build of [Smooth by fursonek](https://github.com/fursonek/smooth), made from its version 0.7.1. It also uses work from
+[123gg456atonix's fork](https://github.com/123gg456atonix/smooth). Nearly all of the program is theirs; what I added or changed is listed
+below. If you want the original, with releases and support, go [there](https://github.com/fursonek/smooth). Please report problems with this version here
+and not to them.
+
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
-written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
+written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account, no telemetry.
 
-> **State: 0.7, early.** It runs, and it is careful with your taskbar, but it is young, so expect
-> rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
+## What I changed
 
-<p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
+Everything here is on top of 0.7.1.
+
+| | What it does | What it costs |
+|---|---|---|
+| **f.lux in quick settings** | A tile with a page of its own, like the one for the power plan: on and off, brightness, seven colours. It takes the place of the power plan and night light tiles, which can be added again under *Settings → Quick settings*. | One thread that sleeps until the panel opens or you click |
+| **Wallpaper that follows the sun** | Does what [WinDynamicDesktop](https://github.com/t1m0thyj/WinDynamicDesktop) does and reads its themes. Where the sun stands is worked out on your PC. Under *Settings → Appearance → Wallpaper*. | One timer until the next picture. WinDynamicDesktop itself kept 47 MB here |
+| **Lyrics word by word** | The words light up as they are sung, in the pill and in the panel | Some processor time while a song with lyrics plays, see below |
+| **Batteries of mice and controllers** | Rings by the clock and a panel, from the tray icons of SignalRGB and other programs that write a percentage there, or from [Battery Hub](https://github.com/battery-hub/battery-hub) | Reads text that is there anyway. The device is never asked: a second program asking a mouse can cut off a held button |
+| **Clean memory** | In the right-click menu of the bar. Gives back memory that programs hold but do not use, except the one in front | Nothing until you click. Then a short burst of page faults, see below |
+| **AB Download Manager** | The pill tells when it has finished a file, wherever it saved it. Under *Settings → Notifications* | Two threads that sleep until Windows says that a file has changed |
+| **Safety fixes** | Checks for what Windows hands over in power messages, the file dialog and the colour picker | Nothing |
+| **First start** | Another layout, dark, lyrics on, and no looking for new versions | |
+
+New texts are in all 40 languages. What I left out of the other fork, and why: Liquid Glass, because by its own notes it takes some 55 MB and
+more of the graphics card, and its reading of mouse batteries, because it asks the mouse.
+
+<p align="center"><img src="docs/images/flux.png" width="38%" alt="The page for f.lux in quick settings"> <img src="docs/images/wallpaper-settings.png" width="58%" alt="The settings for a wallpaper that follows the sun"></p>
 
 ## What it does
 
@@ -46,7 +66,7 @@ The text in a picture can be copied, and a link becomes a QR code for your phone
 
 **A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
-A finished download can wait there in the same way, if you switch that on under *Settings → Notifications*.
+A finished download can wait there in the same way, also one of AB Download Manager, if you switch that on under *Settings → Notifications*.
 
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
@@ -73,8 +93,8 @@ permission, and a click opens that thread. Sessions of GitHub Copilot, in its ap
 under *Notifications*.
 
 **Quick settings** hold Wi-Fi, Bluetooth with the batteries of your devices, sound output, a volume for every app, brightness
-(external monitors too), power mode, colour picker, night light, and the icons other programs keep in the notification area.
-The tiles can be chosen and put in order under *Settings → Quick settings*, where more of them wait: dark mode, airplane mode,
+(external monitors too), f.lux, colour picker, and the icons other programs keep in the notification area.
+The tiles can be chosen and put in order under *Settings → Quick settings*, where more of them wait: power mode, night light, airplane mode,
 hotspot, VPN, battery saver, muting the microphones, and what a second screen shows, as with <kbd>Win</kbd>+<kbd>P</kbd>.
 While a USB stick, a card or an external disk is plugged in, it has a line there to open or eject it.
 
@@ -163,8 +183,15 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest), or `smooth-arm64.exe` for a PC with
-an ARM processor. It is one file:
+There is no download of this version, so you build it. Get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then:
+
+```
+git clone https://github.com/3aks/smooth
+cd smooth
+cargo build --release
+```
+
+The program is then `target\release\smooth.exe`. It is one file:
 
 ```
 smooth.exe --try        beside the Windows taskbar, no keys taken
@@ -172,24 +199,8 @@ smooth.exe              the real thing
 smooth.exe --install    copies it to your programs, with a shortcut
 ```
 
-The last one is also a button under *Settings → General* while Smooth is not installed.
-
-The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the
-Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
-
-**If Microsoft Defender calls it a trojan**, first check that your file is the published one. In PowerShell, this should print the sum
-that the [release page](https://github.com/fursonek/smooth/releases) shows next to the file:
-
-```
-(Get-FileHash .\smooth.exe -Algorithm SHA256).Hash
-```
-
-If it differs, do not run the file. If it is the same, you have the published file, and Microsoft can look at it again: send it as
-a [suspected false alarm](https://www.microsoft.com/wdsi/filesubmission), with the name Defender gave. Names that end in `!ml` come from
-machine learning and not from a known virus, but only Microsoft can take the detection back. Please leave Defender switched on.
-
-From 0.6.0 on, each release also carries a proof that GitHub built it from this source:
-`gh attestation verify smooth.exe -R fursonek/smooth`.
+The last one is also a button under *Settings → General* while Smooth is not installed. It uses the same folders as the original, so one takes the
+place of the other. The file is not signed, so Windows or a virus scanner may warn about it.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand, and a change counts as soon as the file is saved. They are only deleted if you say so.
@@ -197,40 +208,71 @@ From 0.6.0 on, each release also carries a proof that GitHub built it from this 
 
 Needs Windows 11, on x64 or ARM64. It is made on build 26300 and used on others.
 
-**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
-it. Smooth is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place
-again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
+**Updates** are not looked for unless you switch that on under *Settings → About*. It then looks at the releases of this version, not at those of the
+original.
 
 ## What it costs
 
-Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
+Measured on one PC in December 2026: Ryzen 5 7600X, Radeon RX 5700 XT, two 1080p screens at 75 Hz, Windows 11 build 26300. It was in normal use, with
+many programs open and music with lyrics playing, so these are not the numbers of an idle PC. The three took turns, for 10 to 12 seconds each time. Averages, with the lowest
+and the highest in brackets:
 
-| | |
-|---|---|
-| Program file | 4 MB, nothing beside it |
-| From starting it to seeing the bar | 120–150 ms |
-| Private memory, one 1080p screen | 20 MB; 44 MB after Start has shown its apps |
-| Private memory, three screens | 26 MB |
-| Processor while nothing is touched | 0.2–0.4 % of one core (of sixteen), with the memory, processor and disk islands on |
-| The guard process | under 1 MB |
+| The whole PC | Without Smooth | Smooth 0.7.1 | This version |
+|---|---|---|---|
+| DPCs per second | 4,877 (4,122–5,432) | 4,880 (4,350–5,781) | 4,494 (4,466–4,521) |
+| Interrupts per second | 52,100 (48,529–57,463) | 49,751 (45,845–56,763) | 46,504 (45,697–47,311) |
+| Processor time in DPCs | 0.33 % (0.25–0.37) | 0.42 % (0.38–0.49) | 0.39 % (0.38–0.40) |
+| Processor time in interrupts (ISRs) | 0.63 % (0.52–0.77) | 0.50 % (0.41–0.56) | 0.66 % (0.51–0.80) |
+| DPCs and interrupts on core 0 | 5.3 % (4.3–6.2) | 6.0 % (5.3–7.0) | 6.1 % (5.6–6.5) |
+| Reads from the disk for hard page faults, per second | 47 (18–114) | 27 (16–48) | 41 (37–45) |
+
+| Smooth itself | Smooth 0.7.1 | This version |
+|---|---|---|
+| Program file | 4 MB | 4 MB |
+| Private memory | 59 MB | 59 MB |
+| Processor, of one core (of twelve), with lyrics | 1.5–2.6 % | 0.9–3.2 % |
+| Hard page faults | not measured | none in the first two minutes |
+
+What that says, and what it does not:
+
+- **Drivers, DPCs and ISRs.** Smooth has no driver. The number of DPCs and interrupts does not go up with it. The time spent in DPCs is a little higher
+  with either version than without, by less than a tenth of a percent, which is what drawing on the screen costs. This version adds nothing to be seen
+  on top of 0.7.1. Which driver has how many was not measured, because that needs an administrator; a sum that stays the same leaves little room for one
+  that grew.
+- **Hard page faults.** Those of the PC come from other programs and go up and down by themselves. Smooth had none.
+- **Clean memory** is the one thing with a price. One click brought the free memory from 8.1 to 10.6 GB. For some two seconds the pages read
+  from the disk went from about 200 to 3,700 a second, and all page faults from 115,000 to 400,000, as programs took back what they needed;
+  a little more than before was left after 15 seconds. So it is for when memory is short, and not for every few minutes. It leaves the list of standby
+  memory alone: emptying that needs an administrator, and turns cheap faults into reads from the disk.
+- **Few rounds.** There were four rounds for the first two and two for this version. Differences smaller than the brackets mean nothing.
 
 The interface sleeps between events, and the compositor moves things at the refresh rate of each screen without it. Processor
-time at rest comes from reading the load for the islands every two seconds, and from the sound wave while music plays.
+time at rest comes from reading the load for the islands every two seconds, and from the sound wave and the words while music plays.
 
 ## Privacy
 
-There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a
-day Smooth asks GitHub whether there is a new version. GitHub sees what it sees of every visitor, an address and the name of the program. Everything
-else talks to the network only once you switch it on:
+**No telemetry, no account, no server of mine.** What Smooth knows about you stays in a folder on your PC. I read through every address in the source
+and watched the connections of the running program: the only one it opened was for lyrics.
+
+Lyrics are on from the start in this version and can be switched off under *Settings → Islands*. With them off, and nothing else in this
+table switched on, Smooth does not use the network at all:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
-| Weather, and the air if you ask for it | what you type to find your town, then its coordinates (or those of where you are, to about a kilometre, if you choose that), to [Open-Meteo](https://open-meteo.com) |
-| GitHub activity | your public contributions page, once you enter a user name |
-| Calendars | the `.ics` addresses you add |
-| Lyrics | title and artist of each song you play, once, to [lrc.red](https://lrc.red), and to [LRCLIB](https://lrclib.net) if it does not have the song |
+| Lyrics (on) | title and artist of each song you play, once, to [lrc.red](https://lrc.red), and to [LRCLIB](https://lrclib.net) if it does not have the song |
+| New versions (off) | nothing about you or your computer, to [GitHub](https://github.com/3aks/smooth/releases) |
+| Weather, and the air if you ask for it (off) | what you type to find your town, then its coordinates (or those of where you are, to about a kilometre, if you choose that), to [Open-Meteo](https://open-meteo.com) |
+| GitHub activity (off) | your public contributions page, once you enter a user name |
+| Calendars (off) | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any; Claude Code and Codex ask their own makers when you let Smooth start them |
+
+Whoever answers sees what every website sees, such as your address on the internet. What I added stays on the PC:
+
+- **Wallpaper.** Your place is used for a sum and never sent. It comes from WinDynamicDesktop's settings if you had it, else from the town for the
+  weather, else from your time zone.
+- **AB Download Manager.** Only its list of downloads on your disk is read, and of that where a finished file is, its name, its size and its state.
+  Nothing is sent to it.
+- **f.lux and batteries.** Read from the registry, the screen's colours, the tray icons and Battery Hub's own file.
 
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else, encrypted for your Windows account; a picture
@@ -296,6 +338,8 @@ that one, because Google does not want other programs to.
 
 - Virtual desktops and Win+Tab stay with Windows. The island for them presses its shortcuts, which does nothing while a program that runs as
   administrator is in front.
+- f.lux has no interface for other programs either. Its tile presses the shortcuts of f.lux, so those have to be switched on there, and colours move
+  in steps of 250 K.
 - Night light has no public interface. Its tile switches it as long as Windows writes it down the way it does today, and
   otherwise opens the page Windows has for it. Casting has none either, so that tile always opens the page.
 - While a program that runs as administrator is in front, Windows keeps its keys from normal programs, and some games do the same. The Start
@@ -317,6 +361,16 @@ that one, because Google does not want other programs to.
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
 The film and the banner above are code too: see [`film`](film).
+
+## Credits
+
+- [fursonek/smooth](https://github.com/fursonek/smooth) by fursonek and everyone who helped there: the program itself.
+- [123gg456atonix/smooth](https://github.com/123gg456atonix/smooth): the idea and the way of *Clean memory*, and the safety fixes in the power
+  messages, the file dialog and the colour picker. The first goes back to MemoryOptimizer by sarasen33pl-bit (MIT).
+- [WinDynamicDesktop](https://github.com/t1m0thyj/WinDynamicDesktop) by Timothy Johnson: the format of the themes. None of its code or pictures are in here.
+- [lrc.red](https://lrc.red) and [LRCLIB](https://lrclib.net): the lyrics.
+- [Battery Hub](https://github.com/battery-hub/battery-hub), [Wireless Device Battery Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor),
+  SignalRGB, [f.lux](https://justgetflux.com) and [AB Download Manager](https://github.com/amir1376/ab-download-manager): the programs this one works with.
 
 ## Licence
 
