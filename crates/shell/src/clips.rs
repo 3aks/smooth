@@ -131,6 +131,10 @@ impl App {
         if !self.st.cfg.alerts.downloads || self.quiet() || !self.st.cfg.alerts.in_pill {
             return;
         }
+        // The folder and the program that filled it may both tell of the same file.
+        if self.st.toast.as_ref().is_some_and(|t| t.to == To::File(d.path.clone())) {
+            return;
+        }
         // Only what is in the list can be dragged out of it.
         if self.st.cfg.feeds.clipboard {
             self.keep(StashKind::Files(vec![d.path.clone()]));

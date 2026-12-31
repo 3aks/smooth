@@ -19,6 +19,17 @@ pub fn complete(from: &str, to: &str) -> bool {
     unfinished(from) && !unfinished(to)
 }
 
+/// A file AB Download Manager has just finished, from what it writes down about it: where it is and how big. It is told of
+/// `now`, in Unix seconds, and not again when the list is tidied up later.
+pub fn finished(json: &str, now: i64) -> Option<(String, u64)> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let text = |k: &str| v.get(k)?.as_str().filter(|t| !t.is_empty());
+    let done = v.get("completeTime")?.as_i64()? / 1000;
+    let new = text("status") == Some("Completed") && (0..60).contains(&(now - done).max(0));
+    let path = format!("{}\\{}", text("folder")?.trim_end_matches(['\\', '/']), text("name")?);
+    new.then(|| (path, v.get("contentLength").and_then(|n| n.as_u64()).unwrap_or(0)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -26,6 +37,15 @@ mod tests {
     fn programs_are_not_opened_by_a_click() {
         assert!(["setup.exe", "photo.jpg.SCR", "tool.PS1", "game.url", "disk.iso"].iter().all(|n| starts_something(n)));
         assert!(["report.pdf", "exe", "notes.exe.txt", "archive.zip"].iter().all(|n| !starts_something(n)));
+    }
+    #[test]
+    fn reads_what_ab_download_manager_has_finished() {
+        let file = |status: &str, done: &str| format!(r#"{{"type":"http","id":7,"folder":"D:\\Files\\","name":"a.zip","contentLength":3011479,"status":"{status}","completeTime":{done}}}"#);
+        assert_eq!(finished(&file("Completed", "1000000"), 1003), Some((r"D:\Files\a.zip".into(), 3_011_479)));
+        assert_eq!(finished(&file("Completed", "1000000"), 1100), None, "long ago");
+        for other in [file("Downloading", "null"), file("Paused", "1000000"), String::new(), "{}".into()] {
+            assert_eq!(finished(&other, 1003), None, "{other}");
+        }
     }
     #[test]
     fn complete_when_it_gets_its_name() {

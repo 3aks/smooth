@@ -1,7 +1,7 @@
 //! Tells when a download is complete, from what happens to the names in the folder for them.
 use crate::Post;
-use smooth_core::downloads::complete;
-use std::path::PathBuf;
+use smooth_core::downloads::{complete, finished};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Foundation::CloseHandle;
@@ -34,40 +34,60 @@ static WATCH: AtomicU32 = AtomicU32::new(0);
 pub fn stop() {
     WATCH.fetch_add(1, Relaxed);
 }
-/// Sleeps until a name in the folder changes.
+/// Sleeps until something in the folders changes: in the one for downloads, and in the list of AB Download Manager if there is
+/// one, which also puts files elsewhere.
 pub fn watch(post: Post<Download>) {
     let me = WATCH.fetch_add(1, Relaxed) + 1;
+    if let Some(list) = std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(r".abdm\config\download_db\downloadlist")).filter(|d| d.is_dir()) {
+        let post = post.clone();
+        crate::util::thread("AB downloads", move || {
+            let mut last = String::new();
+            follow(&list, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE, me, |action, name| {
+                if action == FILE_ACTION_REMOVED || !name.ends_with(".json") {
+                    return;
+                }
+                let Some((path, bytes)) = std::fs::read_to_string(list.join(name)).ok().and_then(|t| finished(&t, crate::util::now())) else { return };
+                // One change is written in several steps.
+                if path != last {
+                    last = path.clone();
+                    post(Download { path, bytes });
+                }
+            });
+        });
+    }
     crate::util::thread("downloads", move || {
         let Some(dir): Option<PathBuf> = crate::apps::known_dir(&FOLDERID_Downloads) else { return };
-        let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-        let Ok(folder) = (unsafe { CreateFileW(&HSTRING::from(dir.as_os_str()), FILE_LIST_DIRECTORY.0, share, None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None) }) else { return };
-        // Windows wants it aligned like this.
-        let mut buffer = vec![0u32; 4096];
         let mut from = String::new();
-        loop {
-            let mut n = 0;
-            let r = unsafe { ReadDirectoryChangesW(folder, buffer.as_mut_ptr().cast(), size_of_val(&buffer[..]) as u32, false, FILE_NOTIFY_CHANGE_FILE_NAME, Some(&mut n), None, None) };
-            if r.is_err() || WATCH.load(Relaxed) != me {
-                break;
-            }
-            let bytes: Vec<u8> = buffer.iter().flat_map(|w| w.to_le_bytes()).take(n as usize).collect();
-            for (action, name) in changes(&bytes) {
-                match action {
-                    FILE_ACTION_RENAMED_OLD_NAME => from = name,
-                    FILE_ACTION_RENAMED_NEW_NAME if complete(&std::mem::take(&mut from), &name) => {
-                        let path = dir.join(name);
-                        if let Ok(m) = path.metadata() {
-                            post(Download { path: path.to_string_lossy().into_owned(), bytes: m.len() });
-                        }
-                    }
-                    _ => {}
+        follow(&dir, FILE_NOTIFY_CHANGE_FILE_NAME, me, |action, name| match action {
+            FILE_ACTION_RENAMED_OLD_NAME => from = name,
+            FILE_ACTION_RENAMED_NEW_NAME if complete(&std::mem::take(&mut from), &name) => {
+                let path = dir.join(name);
+                if let Ok(m) = path.metadata() {
+                    post(Download { path: path.to_string_lossy().into_owned(), bytes: m.len() });
                 }
             }
-        }
-        unsafe {
-            let _ = CloseHandle(folder);
-        }
+            _ => {}
+        });
     });
+}
+/// Tells what happens in a folder, for as long as this is the present watch.
+fn follow(dir: &Path, what: FILE_NOTIFY_CHANGE, me: u32, mut tell: impl FnMut(FILE_ACTION, String)) {
+    let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    let Ok(folder) = (unsafe { CreateFileW(&HSTRING::from(dir.as_os_str()), FILE_LIST_DIRECTORY.0, share, None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None) }) else { return };
+    // Windows wants it aligned like this.
+    let mut buffer = vec![0u32; 4096];
+    loop {
+        let mut n = 0;
+        let r = unsafe { ReadDirectoryChangesW(folder, buffer.as_mut_ptr().cast(), size_of_val(&buffer[..]) as u32, false, what, Some(&mut n), None, None) };
+        if r.is_err() || WATCH.load(Relaxed) != me {
+            break;
+        }
+        let bytes: Vec<u8> = buffer.iter().flat_map(|w| w.to_le_bytes()).take(n as usize).collect();
+        changes(&bytes).into_iter().for_each(|(action, name)| tell(action, name));
+    }
+    unsafe {
+        let _ = CloseHandle(folder);
+    }
 }
 
 #[cfg(test)]
