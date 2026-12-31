@@ -63,6 +63,8 @@ pub enum Msg {
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     Flux(Option<os::flux::Look>),
     InUse(os::privacy::InUse),
+    /// So many bytes came free.
+    Cleaned(u64),
     /// Windows is in Xbox mode, or no longer.
     Xbox(bool),
     Keyboard(os::keyboard::Now),
@@ -289,6 +291,54 @@ pub fn reads(link: &Link) {
 pub fn words(link: &Link, path: String) {
     let link = link.clone();
     thread("words", move || link.send(Msg::Words(os::ocr::read(&path).map(|l| read_text(&l)).map_err(|e| e.message()))));
+}
+
+/// What came of a look at the sun.
+pub struct Sun {
+    /// The settings it was for.
+    pub of: Desktop,
+    pub themes: Vec<String>,
+    /// From WinDynamicDesktop, if nothing was known before.
+    pub place: Option<(f64, f64)>,
+    /// So many seconds until the next picture.
+    pub next: Option<i64>,
+}
+/// Show the picture for now, and find out when the next one is due. `town` is where the weather is from.
+pub fn sun(link: &Link, of: Desktop, town: Option<(f64, f64)>) {
+    let link = link.clone();
+    thread("sun", move || {
+        use os::wallpaper::*;
+        let mut themes = themes();
+        let mut found = None;
+        if themes.is_empty() {
+            found = take_over();
+            themes = os::wallpaper::themes();
+        }
+        // Without a place, the middle of the time zone will do.
+        let (lat, lon) = of.place.or(found).or(town).unwrap_or((0.0, (os::util::local_now() - os::util::now()) as f64 / 240.0));
+        let name = themes.iter().find(|t| **t == of.theme).or(themes.first());
+        let next = name.and_then(|name| {
+            let now = os::util::now();
+            let (file, next) = theme(name)?.picture(now, lat, lon);
+            let path = themes_dir().join(name).join(file);
+            (path.is_file() && set_all(&path)).then_some(next - now)
+        });
+        link.send(Msg::Sun(Sun { place: found.filter(|_| of.place.is_none()), of, themes, next }));
+    });
+}
+
+/// Takes memory back from the programs, once at a time.
+pub fn clean_memory(link: &Link) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, SeqCst) {
+        return;
+    }
+    let link = link.clone();
+    thread("clean memory", move || {
+        let freed = os::memory::clean();
+        BUSY.store(false, SeqCst);
+        link.send(Msg::Cleaned(freed));
+    });
 }
 
 /// Measures the computer when asked. `None`: nobody looks any more.

@@ -1668,6 +1668,13 @@ impl App {
                     self.dirty |= topic::POWER;
                 }
             }
+            Msg::Flux(v) => {
+                if st.flux != v {
+                    st.flux = v;
+                    self.dirty |= topic::POWER;
+                }
+            }
+            Msg::Cleaned(n) => self.say(tr("Memory cleaned"), &tr("Freed {}").replace("{}", &crate::ui::bytes(n))),
             Msg::InUse(v) => {
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;

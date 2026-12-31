@@ -62,6 +62,7 @@ fn brings_nothing(a: &Act) -> bool {
             | Act::Hush(..)
             | Act::Only(_)
             | Act::RestartExplorer
+            | Act::CleanMemory
             | Act::Keyboard(_)
     )
 }
@@ -771,6 +772,7 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::CleanMemory => jobs::clean_memory(&self.link),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();
