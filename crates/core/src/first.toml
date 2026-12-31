@@ -1,0 +1,20 @@
+# What this build looks like when it is started for the first time. Everything else is as in `Config::default`.
+[look]
+theme = "dark"
+font = "Inter"
+speed = "relaxed"
+
+[bar]
+order = ["pill"]
+left = ["apps"]
+right = ["ai", "tray", "status", "show-desktop"]
+
+[status]
+devices = true
+
+[pill]
+progress = true
+lyrics = true
+
+[ai]
+detail = "marks"

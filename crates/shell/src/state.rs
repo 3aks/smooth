@@ -844,7 +844,13 @@ pub struct NoteRow {
 impl State {
     /// Every device that is there with its battery, whoever told us.
     pub fn batteries(&self) -> Vec<smooth_core::bluetooth::Bluetooth> {
-        smooth_core::hub::batteries(&self.net.devices, &self.hub, os::util::now())
+        let now = os::util::now();
+        let told: Vec<_> = self.hub.iter().cloned().chain(self.signal_rgb(now)).collect();
+        smooth_core::hub::batteries(&self.net.devices, &told, now)
+    }
+    /// The devices whose level SignalRGB shows in the tray.
+    pub fn signal_rgb(&self, now: i64) -> Vec<smooth_core::hub::Reading> {
+        self.tray.iter().filter_map(|i| smooth_core::hub::signal_rgb(&i.pin_key, &i.tip, now)).collect()
     }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);

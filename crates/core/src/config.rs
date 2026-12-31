@@ -1471,8 +1471,12 @@ impl Config {
         }
         c
     }
+    /// The layout of this build, for who has no settings yet.
+    pub fn first() -> Config {
+        Config::parse(include_str!("first.toml"))
+    }
     pub fn load(path: &Path) -> Config {
-        let Some(t) = crate::store::read(path) else { return Config::default() };
+        let Some(t) = crate::store::read(path) else { return Config::first() };
         if t.parse::<toml::Table>().is_err() {
             // A slip made by hand would otherwise be lost for good with the next change.
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
@@ -1602,6 +1606,15 @@ mod tests {
         assert_eq!(Config::changed(&toml::to_string_pretty(&c).unwrap()), Some(c));
     }
 
+    #[test]
+    fn a_first_start_has_the_layout_of_this_build() {
+        let c = Config::first();
+        assert_eq!((&c.bar.left[..], &c.bar.order[..]), (&[Island::Apps][..], &[Island::Pill][..]));
+        assert_eq!(c.bar.right, [Island::Ai, Island::Tray, Island::Status, Island::ShowDesktop]);
+        assert!(c.status.devices && c.pill.progress && c.pill.lyrics);
+        assert_eq!((c.look.theme, c.look.font.as_str(), c.look.speed, c.ai.detail), (Theme::Dark, "Inter", MotionSpeed::Relaxed, Detail::Marks));
+        assert_eq!(Config { look: Look::default(), bar: Bar::default(), status: Status::default(), pill: PillCfg::default(), ai: Ai::default(), ..c }, Config::default());
+    }
     #[test]
     fn a_week_begins_as_before() {
         let week = |t: &str| Config::parse(t).general.week;

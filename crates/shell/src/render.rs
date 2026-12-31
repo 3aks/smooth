@@ -5,7 +5,7 @@ use crate::state::*;
 use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::painter::Shared;
-use smooth_compose::{Bitmap, Gfx, Painter};
+use smooth_compose::{Bitmap, Gfx, Painter, TextStyle};
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::bluetooth::DeviceKind;
 use smooth_core::color::{rgb, Color, Contrast};
@@ -127,7 +127,18 @@ pub fn run(args: &[String]) -> Result<()> {
 /// Words made up for the picture.
 fn sing(st: &mut State) {
     let words = ["Lamps along the harbour", "Swaying in the rain", "", "Somebody is humming", "Waiting for a train", "All the windows glowing", "Someone waves goodbye"];
-    st.lyrics = Some(words.iter().enumerate().map(|(i, w)| smooth_core::lyrics::Line { at: 70.0 + 6.0 * i as f64, text: w.to_string() }).collect());
+    st.lyrics = Some(
+        words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let at = 70.0 + 6.0 * i as f64;
+                let ends = w.char_indices().filter(|c| c.1 == ' ').map(|c| c.0).chain([w.len()]);
+                let words = ends.enumerate().map(|(n, end)| smooth_core::lyrics::Word { from: at + n as f64, to: at + n as f64 + 0.9, end }).collect();
+                smooth_core::lyrics::Line { at, text: w.to_string(), words }
+            })
+            .collect(),
+    );
     st.cfg.pill.lyrics = true;
     if let Some(t) = &mut st.track {
         t.position = 89.0;
@@ -824,6 +835,12 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
             p.mirror(st.rtl);
             p.text(t, if st.rtl { r.mirror(p.size.0) } else { *r }, *s);
             p.mirror(false);
+        }
+        if let (Some(s), Some((r, t, style))) = (&out.sung, &out.verse) {
+            // The verse above is what is still to be sung.
+            p.clip(rect(r.x, r.y, s.reached(Instant::now()), r.h));
+            p.text(t, *r, TextStyle { color: s.lit, ..*style });
+            p.unclip();
         }
         if let Some(r) = out.caret {
             p.fill(r, 0.8, st.pal.accent);

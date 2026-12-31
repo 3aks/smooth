@@ -2,6 +2,8 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_compose::parts::Sung;
+use smooth_compose::reading::reads_rtl;
 use smooth_compose::Align;
 use smooth_core::agents::{Maker, Phase};
 use smooth_core::bluetooth::{rings, DeviceKind};
@@ -1198,22 +1200,34 @@ fn song(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
 }
 
 /// How wide the words of a song may be. One width for all of them, or the neighbours would move with every line.
-const LYRIC: f32 = 300.0;
+const LYRIC: f32 = 440.0;
 /// Whether the pill shows the words of the song.
 pub fn singing(st: &State) -> bool {
     st.lyrics.as_ref().is_some_and(|l| !l.is_empty()) && st.music().is_some_and(|t| t.playing)
 }
 fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
-    let line = st.line().and_then(|i| Some(st.lyrics.as_ref()?.get(i)?.text.as_str())).filter(|l| !l.is_empty());
+    let sings = st.line().and_then(|i| st.lyrics.as_ref()?.get(i)).filter(|l| !l.text.is_empty());
+    let line = sings.map(|l| l.text.as_str());
     let song = [t.title.as_str(), t.artist.as_str()];
     let (line, below) = match line {
         Some(l) => (l, song.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" – ")),
         None => (song[0], song[1].to_string()),
     };
     // A long line is written smaller before it is cut short.
-    let size = [13.5, 12.5, 11.5].into_iter().find(|s| ui.p.measure(line, *s, 600) <= r.w).unwrap_or(11.5);
+    let size = [14.5, 13.5, 12.5, 11.5].into_iter().find(|s| ui.p.measure(line, *s, 600) <= r.w).unwrap_or(11.5);
     let high = if below.is_empty() { r.center(r.w, 22.0) } else { rect(r.x, 5.0, r.w, 20.0) };
-    ui.out.verse = Some((high, line.into(), Ui::style(size, 600, ui.c.text, Align::Center)));
+    // Word by word, as far as they are timed. What is read from right to left lights up as a whole.
+    let words = sings.map_or(&[][..], |l| &l.words).iter().filter(|_| st.moves() && !st.saving() && !reads_rtl(line));
+    let left = ((high.w - ui.p.measure(line, size, 600)) / 2.0).max(0.0);
+    let (mut steps, mut x) = (vec![], left);
+    for w in words {
+        steps.push((w.from, x));
+        x = (left + ui.p.measure(&line[..w.end], size, 600)).min(high.w);
+        steps.push((w.to, x));
+    }
+    let color = if steps.is_empty() { ui.c.text } else { ui.c.text.alpha(ui.c.text.a * 0.45) };
+    ui.out.sung = (!steps.is_empty()).then_some(Sung { steps, lit: ui.c.text, at: t.at, position: t.position });
+    ui.out.verse = Some((high, line.into(), Ui::style(size, 600, color, Align::Center)));
     ui.center(&below, rect(r.x, 24.0, r.w, 15.0), 11.0, 400, ui.c.dim);
 }
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
@@ -1304,7 +1318,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             let shown = w.clamp(60.0, 210.0);
             let Some(keys) = st.keys.filter(|k| k.monitor == ctx.monitor && st.cfg.pill.keys) else {
                 if singing(st) {
-                    f.add(LYRIC.min(ctx.w * 0.16), |ui, r| sung(ui, st, t, r));
+                    f.add(LYRIC.min(ctx.w * 0.23), |ui, r| sung(ui, st, t, r));
                 } else {
                     f.add(shown, |ui, r| song(ui, st, t, r));
                 }

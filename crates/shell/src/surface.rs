@@ -712,10 +712,14 @@ impl Page {
                 }
                 // Another theme writes the same words anew.
                 let now = format!("{t}\n{:?}", s.color);
+                let sung = self.out.sung.as_ref();
                 if let Some(v) = self.verse.as_mut().filter(|v| v.1 != now) {
                     let (on, time) = cx.motion.verse();
-                    v.2.show(cx.gfx, k, &t, s, cx.st.rtl, on, time)?;
+                    v.2.show(cx.gfx, k, &t, s, sung, cx.st.rtl, on, time)?;
                     v.1 = now;
+                } else if let (Some(v), Some(s)) = (&mut self.verse, sung) {
+                    // Somebody may have jumped to another place in the song.
+                    v.2.follow(cx.gfx, k, s)?;
                 }
             }
             None => {

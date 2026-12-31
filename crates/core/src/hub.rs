@@ -56,6 +56,20 @@ pub fn read(json: &str) -> Vec<Reading> {
     v.get("devices").and_then(Value::as_object).into_iter().flat_map(|d| d.values()).filter_map(one).collect()
 }
 
+/// What the battery icon of SignalRGB says of its device: "PRO 2 LIGHTSPEED", and under it "40% Battery, Draining". SignalRGB asks
+/// the device already, and a second program that asks can make a wireless mouse let go of its buttons.
+pub fn signal_rgb(pin_key: &str, tip: &str, now: i64) -> Option<Reading> {
+    if !pin_key.starts_with("app:signalrgb:") {
+        return None;
+    }
+    let (before, after) = tip.rsplit_once('%')?;
+    let name = before.trim_end_matches(|c: char| c.is_ascii_digit());
+    let percent = before[name.len()..].parse().ok().filter(|p| *p <= 100)?;
+    let name = name.trim();
+    let ours = after.trim_start().starts_with("Battery") && !name.is_empty();
+    ours.then(|| Reading { name: name.into(), kind: kind("", name), percent, at: now })
+}
+
 /// Every device that is there with its battery: those Windows knows, and what Battery Hub adds to them. One that both know is
 /// there once, with the level of Windows if it has one.
 pub fn batteries(windows: &[Bluetooth], hub: &[Reading], now: i64) -> Vec<Bluetooth> {
@@ -90,6 +104,19 @@ mod tests {
         for nothing in ["", "[]", "{}", r#"{"devices":7}"#, r#"{"devices":{"a":1}}"#] {
             assert_eq!(read(nothing), []);
         }
+    }
+
+    #[test]
+    fn reads_the_battery_icon_of_signal_rgb() {
+        let read = |tip| signal_rgb("app:signalrgb:any", tip, 7).map(|r| (r.name, r.kind, r.percent, r.at));
+        let mouse = |percent| Some(("PRO 2 LIGHTSPEED".to_string(), DeviceKind::Mouse, percent, 7));
+        assert_eq!(read("PRO 2 LIGHTSPEED\n40% Battery, Draining"), mouse(40));
+        assert_eq!(read("PRO 2 LIGHTSPEED\r\n100% Battery, Charging (Full)"), mouse(100));
+        assert_eq!(read("PRO 2 LIGHTSPEED 5% Battery, Draining"), mouse(5));
+        for nothing in ["", "SignalRGB", "40% Battery, Draining", "Mouse\n% Battery", "Mouse\n400% Battery", "Mouse\n40% brightness"] {
+            assert_eq!(read(nothing), None, "{nothing}");
+        }
+        assert_eq!(signal_rgb("app:other:1", "Mouse\n40% Battery, Draining", 7), None);
     }
 
     #[test]
