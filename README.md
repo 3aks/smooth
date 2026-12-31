@@ -73,6 +73,7 @@ the landscape behind is painted for them and does not come with it.
 | **Clean memory** | In the right-click menu of the bar. Gives back memory that programs hold but do not use, except the one in front | Nothing until you click. Then a short burst of page faults, see below |
 | **AB Download Manager** | The pill tells when it has finished a file, wherever it saved it. Under *Settings → Notifications* | Two threads that sleep until Windows says that a file has changed |
 | **Safety fixes** | Checks for what Windows hands over in power messages, the file dialog and the colour picker | Nothing |
+| **The pill stays in the middle** | However wide it is, its own middle is the middle of the screen, unless the bar is too full for that. The islands beside it close the gap when it becomes small | Nothing |
 | **Inter as the typeface** | See [below](#why-inter) | Nothing |
 | **First start** | Another layout, dark, lyrics on, and no looking for new versions | |
 

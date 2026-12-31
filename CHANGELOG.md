@@ -17,6 +17,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- The pill stays in the middle of the screen, however wide it is. What is beside it closes the gap when it becomes small.
 - New versions are only looked for once you switch that on.
 - The first start has another layout, and shows f.lux in place of the power plan and night light.
 

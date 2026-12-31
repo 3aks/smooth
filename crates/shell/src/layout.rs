@@ -62,6 +62,11 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         let (least, room) = (10.0 + always, width - margin * 2.0 - others - titles);
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         if ctx.apps >= n.min(4) && room >= least {
+            // Some of them wait behind the button for more when that keeps the pill in the middle, but half of them stay. Those with titles all do.
+            let near = beside_pill(bar, &items, width, margin).filter(|_| titles == 0.0).map_or(ctx.apps, |r| fit_apps(n, bar::SLOT, least, r));
+            if near < ctx.apps && near >= n.min(4) && near * 2 >= ctx.apps {
+                ctx.apps = near;
+            }
             break;
         }
         // Too tight: apps matter more than the widgets, and those furthest from the pill go first. What only is to be
@@ -75,7 +80,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         i.w = long(*ctx, Island::Apps);
     }
     let [left, middle, right] = Bar::ZONES.map(|z| items.iter().filter(|i| bar.zone(i.kind) == Some(z)).copied().collect::<Vec<_>>());
-    let mut placed = rows([&left, &middle, &right], width, GAP, margin);
+    let mut placed = rows([&left, &middle, &right], |i| i == Island::Pill, width, GAP, margin);
     if let Some((i, s)) = grown {
         // A panel stays over its island. At an end of the bar it opens towards the middle, and next to the pill away from that.
         let hold = match bar.zone(i) {
@@ -109,6 +114,16 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         out.iter_mut().for_each(|p| p.1 = p.1.mirror(ctx.w));
     }
     out
+}
+/// How long the apps can be with the pill in the middle of the screen, when both are in the middle row.
+fn beside_pill(bar: &Bar, items: &[Item<Island>], width: f32, margin: f32) -> Option<f32> {
+    let row: Vec<_> = items.iter().filter(|i| bar.zone(i.kind) == Some(Zone::Middle)).collect();
+    let at = |k: Island| row.iter().position(|i| i.kind == k);
+    let (apps, pill) = (at(Island::Apps)?, at(Island::Pill)?);
+    let (side, end) = if apps < pill { (&row[..pill], Zone::Left) } else { (&row[pill + 1..], Zone::Right) };
+    let end = items.iter().filter(|i| bar.zone(i.kind) == Some(end));
+    let others: f32 = side.iter().copied().chain(end).filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
+    Some((width - row[pill].w) / 2.0 - GAP - margin - others)
 }
 /// Whether the pill tells something next to an upright bar that has no place for it at rest.
 fn tells_beside(st: &State, monitor: isize) -> bool {
@@ -547,8 +562,30 @@ mod tests {
                 assert!(v.iter().any(|i| i.0 == must), "{must:?} on {w}");
             }
             let (first, last) = (edge.seat(size, v[0].1), edge.seat(size, v[v.len() - 1].1));
-            assert!(first.at >= MARGIN && (first.at - (w - last.end())).abs() <= 1.0, "{first:?} {last:?} on {w}");
+            assert!(first.at >= MARGIN && last.end() <= w - MARGIN + 0.01, "{first:?} {last:?} on {w}");
+            // The pill is in the middle, or as close to it as the end of the bar lets it.
+            let pill = edge.seat(size, v.iter().find(|i| i.0 == Island::Pill).unwrap().1).middle();
+            assert!((pill - w / 2.0).abs() <= 1.0 || first.at <= MARGIN + 1.0 || last.end() >= w - MARGIN - 1.0, "{v:?} on {w}");
         }
+    }
+    #[test]
+    fn the_pill_stays_in_the_middle_and_the_others_close_the_gap() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.order = vec![Island::Apps, Island::Pill, Island::Memory];
+        st.cfg.bar.right = vec![Island::Ai];
+        let mut widths = vec![];
+        // With a few apps, and with so many that some have to wait behind the button.
+        for (n, words) in [(6, "Hi"), (6, "Back at two, or a little later"), (40, "Hi"), (40, "Back at two, or a little later")] {
+            st.tasks = (0..n).map(|i| smooth_core::tasks::Task { id: i.to_string(), pinned: true, ..Default::default() }).collect();
+            (st.cfg.pill.at_rest, st.cfg.pill.words) = (AtRest::Words, words.into());
+            let v = islands(&st, &sh, &mut ctx, None);
+            let r: Vec<_> = [Island::Apps, Island::Pill, Island::Memory].map(|k| v.iter().find(|i| i.0 == k).unwrap().1).into();
+            assert!((r[1].cx() - 960.0).abs() <= 1.0, "{v:?}");
+            assert!((r[1].x - r[0].right() - GAP).abs() < 0.01 && (r[2].x - r[1].right() - GAP).abs() < 0.01, "{v:?}");
+            widths.push(r[1].w);
+        }
+        assert!(widths[1] > widths[0] + 50.0, "{widths:?}");
     }
     #[test]
     fn an_open_widget_survives_a_tighter_bar() {

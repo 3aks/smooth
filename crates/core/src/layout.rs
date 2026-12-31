@@ -95,13 +95,19 @@ pub struct Placed<K> {
 
 /// The three rows of a bar, from left to right: one at each end, and one in the middle of the screen, which steps aside
 /// only when one of the others needs the room. When nothing helps they are one long row, and never lie on each other.
-pub fn rows<K: Copy>(parts: [&[Item<K>]; 3], width: f32, gap: f32, margin: f32) -> Vec<Placed<K>> {
+/// `heart`: the one of the middle row that is itself in the middle of the screen, however wide it is and whatever is beside
+/// it. Without it that row is centred as a whole.
+pub fn rows<K: Copy>(parts: [&[Item<K>]; 3], heart: impl Fn(K) -> bool, width: f32, gap: f32, margin: f32) -> Vec<Placed<K>> {
     // Each with the gap behind it.
     let [left, middle, right] = parts.map(|v| v.iter().map(|i| i.w + gap).sum::<f32>());
     let centred = |w: f32| ((width - w + gap) / 2.0).round();
+    let start = match parts[1].iter().position(|i| heart(i.kind)) {
+        Some(n) => (width / 2.0 - parts[1][..n].iter().map(|i| i.w + gap).sum::<f32>() - parts[1][n].w / 2.0).round(),
+        None => centred(middle),
+    };
     let (from, to) = (margin + left, (width - margin + gap - right).floor());
     let starts = if from + middle <= to {
-        [margin, centred(middle).min(to - middle).max(from), to]
+        [margin, start.min(to - middle).max(from), to]
     } else {
         let x = centred(left + middle + right);
         [x, x + left, x + left + middle]
@@ -118,13 +124,15 @@ pub fn rows<K: Copy>(parts: [&[Item<K>]; 3], width: f32, gap: f32, margin: f32) 
 
 /// Where a dragged island belongs, held with its middle at `x`: of all the places it could have, the one closest to
 /// that. `parts` are the rows without it, `now` is where it was, and so is the answer: which row, and which number in it.
-/// What the bar looks like in the meantime plays no part, so nothing can jump to and fro.
-pub fn drop_at<K: Copy>(parts: [&[Item<K>]; 3], held: Item<K>, x: f32, now: (usize, usize), width: f32, gap: f32, margin: f32) -> (usize, usize) {
+/// What the bar looks like in the meantime plays no part, so nothing can jump to and fro. `heart` is as for `rows`; when it is
+/// the one that is held, every place in the middle row would be the same, so they count as if there was none.
+pub fn drop_at<K: Copy>(parts: [&[Item<K>]; 3], heart: impl Fn(K) -> bool, (held, x): (Item<K>, f32), now: (usize, usize), width: f32, gap: f32, margin: f32) -> (usize, usize) {
+    let heart = |k: K| heart(k) && !heart(held.kind);
     let away = |(z, n): (usize, usize)| {
         let mut all = parts.map(<[_]>::to_vec);
         all[z].insert(n, held);
         let before: usize = all[..z].iter().map(Vec::len).sum();
-        let p = rows([&all[0], &all[1], &all[2]], width, gap, margin)[before + n];
+        let p = rows([&all[0], &all[1], &all[2]], heart, width, gap, margin)[before + n];
         (p.x + p.w / 2.0 - x).abs()
     };
     let places = (0..3).flat_map(|z| (0..=parts[z].len()).map(move |n| (z, n)));
@@ -335,7 +343,7 @@ mod tests {
         p.windows(2).all(|w| (w[1].x - w[0].x - w[0].w - 8.0).abs() < 1e-3)
     }
     fn row(items: &[Item<char>], width: f32) -> Vec<Placed<char>> {
-        rows([&[], items, &[]], width, 8.0, 8.0)
+        rows([&[], items, &[]], |_| false, width, 8.0, 8.0)
     }
     fn names(p: &[Placed<char>]) -> String {
         p.iter().map(|p| p.kind).collect()
@@ -355,24 +363,41 @@ mod tests {
     #[test]
     fn the_rows_at_the_ends_stay_there() {
         let (l, m, r) = ([it('d', 100.0)], [it('p', 200.0), it('a', 300.0)], [it('t', 60.0), it('s', 140.0)]);
-        let p = rows([&l, &m, &r], 1920.4, 8.0, 8.0);
+        let p = rows([&l, &m, &r], |_| false, 1920.4, 8.0, 8.0);
         assert_eq!((names(&p).as_str(), p[0].x, p[1].x, p[4].x + p[4].w), ("dpats", 8.0, 706.0, 1912.0));
         // Too little room for the middle to be in the middle: it goes as far aside as it has to.
-        let p = rows([&l, &m, &r], 900.0, 8.0, 8.0);
+        let p = rows([&l, &m, &r], |_| false, 900.0, 8.0, 8.0);
         assert_eq!((p[0].x, p[1].x, p[3].x, p[2].x + p[2].w), (8.0, 168.0, 684.0, 676.0));
         for w in (300..2000).step_by(7) {
             for parts in [[&l[..], &m, &r], [&l, &m, &[]], [&[], &m, &r], [&m, &[], &l], [&[], &[], &m]] {
-                let p = rows(parts, w as f32, 8.0, 8.0);
-                assert!(p.windows(2).all(|w| w[1].x - w[0].x - w[0].w >= 8.0), "{p:?} on {w}");
-                let all: f32 = p.iter().map(|p| p.w + 8.0).sum::<f32>() + 8.0;
-                assert!(all > w as f32 || p[0].x >= 8.0 && p.iter().all(|p| p.x + p.w <= w as f32 - 8.0), "{p:?} on {w}");
+                for p in [rows(parts, |_| false, w as f32, 8.0, 8.0), rows(parts, |k| k == 'p', w as f32, 8.0, 8.0)] {
+                    assert!(p.windows(2).all(|w| w[1].x - w[0].x - w[0].w >= 8.0), "{p:?} on {w}");
+                    let all: f32 = p.iter().map(|p| p.w + 8.0).sum::<f32>() + 8.0;
+                    assert!(all > w as f32 || p[0].x >= 8.0 && p.iter().all(|p| p.x + p.w <= w as f32 - 8.0), "{p:?} on {w}");
+                }
             }
         }
     }
     #[test]
+    fn the_pill_is_in_the_middle_and_its_neighbours_stay_close() {
+        let bar = |pill: f32, w: f32| rows([&[], &[it('a', 346.0), it('p', pill), it('m', 90.0), it('c', 80.0)], &[it('s', 240.0)]], |k| k == 'p', w, 8.0, 8.0);
+        for pill in [46.0, 200.0, 544.0] {
+            let p = bar(pill, 1920.0);
+            assert_eq!((p[1].x + pill / 2.0, p[4].x + p[4].w), (960.0, 1912.0));
+            assert!(even(&p[..4]), "{p:?}");
+        }
+        // Too narrow for that: it goes aside, and nothing is lost.
+        let p = bar(200.0, 1050.0);
+        assert!(even(&p) && p[0].x >= 8.0 && p[4].x + p[4].w <= 1042.0, "{p:?}");
+        // Each side of it can be reached with the hand, also by the pill itself.
+        let at = |held: Item<char>, rest: &[Item<char>], x| drop_at([&[], rest, &[]], |k| k == 'p', (held, x), (1, 0), 1920.0, 8.0, 8.0);
+        assert_eq!((at(it('m', 90.0), &[it('p', 200.0)], 800.0), at(it('m', 90.0), &[it('p', 200.0)], 1100.0)), ((1, 0), (1, 1)));
+        assert_eq!((at(it('p', 200.0), &[it('a', 346.0)], 780.0), at(it('p', 200.0), &[it('a', 346.0)], 1140.0)), ((1, 0), (1, 1)));
+    }
+    #[test]
     fn a_dragged_island_takes_the_place_closest_to_the_hand() {
         let (l, m, r) = ([it('d', 100.0)], [it('p', 200.0), it('a', 300.0)], [it('s', 140.0)]);
-        let at = |held, parts, x, now| drop_at(parts, held, x, now, 1920.0, 8.0, 8.0);
+        let at = |held, parts, x, now| drop_at(parts, |_| false, (held, x), now, 1920.0, 8.0, 8.0);
         let c = |x| at(it('c', 120.0), [&l, &m, &r], x, (1, 2));
         // From one end of the bar to the other.
         let mut way: Vec<_> = (0..1920).map(|x| c(x as f32)).collect();
@@ -382,10 +407,10 @@ mod tests {
         assert_eq!(at(it('p', 200.0), [&[], &m[1..], &[]], 350.0, (1, 0)), (0, 0));
         assert_eq!(at(it('p', 200.0), [&[], &m[1..], &[]], 600.0, (1, 0)), (1, 0));
         // What is held at its far end can still be pushed into the corner of a narrow screen.
-        let wide = |x, now| drop_at([&[], &[it('s', 230.0), it('p', 230.0)], &[]], it('a', 700.0), x, now, 1366.0, 8.0, 8.0);
+        let wide = |x, now| drop_at([&[], &[it('s', 230.0), it('p', 230.0)], &[]], |_| false, (it('a', 700.0), x), now, 1366.0, 8.0, 8.0);
         assert_eq!((wide(445.0, (1, 0)), wide(370.0, (1, 0)), wide(1000.0, (1, 0))), ((1, 0), (0, 0), (2, 0)));
         // Where two places are the same nobody moves for nothing.
-        let full = |now| drop_at([&[it('d', 400.0)], &[it('p', 392.0)], &[]], it('c', 176.0), 504.0, now, 1000.0, 8.0, 8.0);
+        let full = |now| drop_at([&[it('d', 400.0)], &[it('p', 392.0)], &[]], |_| false, (it('c', 176.0), 504.0), now, 1000.0, 8.0, 8.0);
         assert_eq!((full((0, 1)), full((1, 0))), ((0, 1), (1, 0)));
     }
     #[test]
@@ -400,7 +425,7 @@ mod tests {
     }
     #[test]
     fn a_panel_at_one_end_leaves_the_others_alone_until_it_touches_them() {
-        let r = rows([&[it('d', 100.0)], &[it('p', 200.0)], &[it('t', 60.0), it('s', 140.0)]], 1920.0, 8.0, 8.0);
+        let r = rows([&[it('d', 100.0)], &[it('p', 200.0)], &[it('t', 60.0), it('s', 140.0)]], |_| false, 1920.0, 8.0, 8.0);
         let p = grow(&r, 's', 400.0, 1.0, 1920.0, 8.0, 8.0);
         assert_eq!((&p[..2], p[2].x, p[3].x), (&r[..2], 1444.0, 1512.0));
         let p = grow(&r, 'd', 1000.0, 0.0, 1920.0, 8.0, 8.0);
