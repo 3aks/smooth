@@ -3,6 +3,26 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## This version, on top of 0.7.1
+
+### New
+
+- f.lux has a tile with its own page in quick settings: on and off, brightness and seven colours.
+- The wallpaper can follow the sun, with the themes of WinDynamicDesktop. Yours and your place are taken over the first time, if you have it.
+- Lyrics light up word by word, in the pill and in the panel.
+- Batteries of mice, headsets and controllers from the tray icons of SignalRGB and other programs, and from Battery Hub.
+- *Clean memory* in the right-click menu of the bar.
+- The pill can also tell when AB Download Manager has finished a file.
+
+### Changed
+
+- New versions are only looked for once you switch that on.
+- The first start has another layout, and shows f.lux in place of the power plan and night light.
+
+### Fixed
+
+- Some things Windows hands over are checked before they are used, in power messages, the file dialog and the colour picker.
+
 ## 0.7.1
 
 ### Fixed
