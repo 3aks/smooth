@@ -18,9 +18,9 @@ OUT = Path('docs/images')
 W, H = 1920, 1080
 COUNT = itertools.count()
 FONTS = [Path(d, f) for d in (os.path.expandvars('%LOCALAPPDATA%/Microsoft/Windows/Fonts'), 'C:/Windows/Fonts') for f in ('Inter_28pt-SemiBold.ttf', 'Inter-SemiBold.ttf')] + [Path('C:/Windows/Fonts/seguisb.ttf')]
-# What this version looks like when it is started for the first time, as in `first.toml`.
-FIRST = [
-    'look.font="Inter"', 'bar.order=["pill"]', 'bar.left=["apps"]', 'bar.right=["ai", "tray", "status", "show-desktop"]', 'status.devices=true', 'pill.progress=true', 'pill.lyrics=true', 'ai.detail="marks"',
+# How the bar of this version is meant to be used: the pill in the middle, and beside it what belongs together.
+LOOK = [
+    'look.font="Inter"', 'bar.order=["apps", "pill", "memory", "cpu", "disk"]', 'bar.left=[]', 'bar.right=["status", "ai"]', 'bar.meters="compact"', 'status.devices=true', 'status.hidden=["weather", "battery"]', 'pill.progress=true', 'pill.lyrics=true',
     'quick.tiles=["network", "bluetooth", "sound", "flux", "quiet", "focus", "theme", "screenshot", "colour-picker", "cast", "accessibility"]',
 ]
 # Sky above, sky at the horizon, hills far and near, the sun or the moon (x, y, size), its light, stars, and the accent.
@@ -64,7 +64,7 @@ def wall(name):
 
 def render(view, behind, *more):
     name = TMP / f'view-{next(COUNT)}.png'
-    subprocess.run([SMOOTH, '--render', view, name, *(f'set={s}' for s in FIRST), *more, f'wall={TMP / behind}.png'], check=True)
+    subprocess.run([SMOOTH, '--render', view, name, *(f'set={s}' for s in LOOK), *more, f'wall={TMP / behind}.png'], check=True)
     return np.asarray(Image.open(name).convert('RGB'), np.float32)
 
 
@@ -136,6 +136,15 @@ def features():
     ]
 
 
+def centred():
+    """The bar with a wide pill, a smaller one and the smallest."""
+    s = Scene('dusk', W, 380, 0, 560)
+    s.img[:, W // 2 - 1 : W // 2 + 1] += (255 - s.img[:, W // 2 - 1 : W // 2 + 1]) * 0.45
+    for i, tells in enumerate(['music-lyrics', 'greeting', 'dot']):
+        s.put('bar', W / 2, 136 + 116 * i, 'set=look.shadows=0', f'open=pill-{tells}')
+    s.save('features/centred')
+
+
 def sun():
     """The same place at four times of the day."""
     img, w, h = Image.new('RGB', (1600, 300)), 400, 300
@@ -145,10 +154,35 @@ def sun():
     img.save(OUT / 'features/sun.jpg', quality=90, optimize=True)
 
 
+def shape(w, h, round_, big=4):
+    """How much of each pixel a rounded box covers."""
+    m = Image.new('L', (w * big, h * big))
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w * big - 1, h * big - 1), round_ * big, fill=255)
+    return np.asarray(m.resize((w, h), Image.LANCZOS), np.float32)[..., None] / 255
+
+
+class Bar:
+    """The islands of one bar, each as `(left, top, light, through)`: the light it gives, and how much of what is behind shows."""
+
+    def __init__(self, w, phase, tells):
+        self.more = ['screen=1280x720', 'look.shadows=0', 'bar.order=["apps", "pill", "memory"]', 'bar.right=["status"]']
+        self.more = [m if m.startswith('screen') else f'set={m}' for m in self.more] + [f'accent={PHASES[phase][7]}', f'open={tells}']
+        black, white = render('bar', 'black', *self.more), render('bar', 'white', *self.more)
+        self.h, through = black.shape[0], np.clip(white - black, 0, 255) / 255
+        there = np.flatnonzero(np.diff((through.mean(-1) < 0.97).any(0).astype(int), prepend=0, append=0))
+        self.parts = []
+        for x0, x1 in there.reshape(-1, 2):
+            rows = np.flatnonzero((through[:, x0:x1].mean(-1) < 0.97).any(1))
+            y0, y1 = rows[0], rows[-1] + 1
+            self.parts.append((x0, y0 - self.h, black[y0:y1, x0:x1], through[y0:y1, x0:x1]))
+        middle = self.parts[1][0] + self.parts[1][2].shape[1] / 2
+        assert len(self.parts) == 4 and abs(middle - w / 2) <= 1, f'{tells}: {[(p[0], p[2].shape) for p in self.parts]}'
+
+
 def banner():
-    """A loop for the top: from dawn to night, and what the pill tells meanwhile."""
-    w, h, stay, steps, step = 1280, 360, 2200, 14, 50
-    tells = ['pill-music-lyrics', 'pill-toast', 'pill-download', 'pill-timer']
+    """A loop for the top: from dawn to night, and what the pill tells meanwhile. It stays in the middle, and the others move."""
+    w, h, stay, steps, step = 1280, 360, 2000, 18, 33
+    tells = ['pill-music-lyrics', 'pill-greeting', 'pill-toast', 'pill-timer']
     big = 4
     font = ImageFont.truetype(next(p for p in FONTS if p.is_file()), 74 * big)
     # The sign and the name, drawn large and made smaller for smooth edges. Large letters stand closer together.
@@ -163,25 +197,75 @@ def banner():
     for x, letter in zip(ends, name):
         d.text((x, 49 * big), letter, (255, 255, 255), font, anchor='lm')
     sign = sign.resize((sign.width // big, sign.height // big), Image.LANCZOS)
+    scenes = [Scene(phase, w, h, 320, 560) for phase in PHASES]
+    with ThreadPoolExecutor(4) as pool:
+        bars = list(pool.map(lambda p, t: Bar(w, p, t), PHASES, tells))
 
-    def still(phase, tell):
-        s = Scene(phase, w, h, 320, 560).put('bar', w / 2, h, 'screen=1280x720', 'set=bar.right=["tray", "status", "show-desktop"]', f'open={tell}')
-        img = s.picture()
+    def pill(a, b, k):
+        """Its glass takes the new size, while what it told goes and the next comes."""
+        if k == 0:
+            return a
+        lerp = lambda u, v: u + (v - u) * k
+        (_, ay, al, at), (_, by, bl, bt) = a, b
+        pw, ph = round(lerp(al.shape[1], bl.shape[1]) / 2) * 2, round(lerp(al.shape[0], bl.shape[0]))
+        mask, inner = shape(pw, ph, min(23, ph / 2)), np.zeros((ph, pw, 1), np.float32)
+        inner[1:-1, 1:-1] = shape(pw - 2, ph - 2, min(22, ph / 2 - 1))
+        # The colour of the glass, from a place where nothing is written, and that of its border.
+        glass, rim = (lerp(al[y, 60], bl[y, 60]) for y in (4, 0))
+        clear = lerp(at[4, 60], bt[4, 60])
+        light, through = glass * inner + rim * (mask - inner), 1 - (1 - clear) * mask
+        for (l, t), much in (((al, at), 1 - k * 3), ((bl, bt), k * 3 - 2)):
+            if much > 0:
+                cw, ch = min(pw, l.shape[1]) - 12, min(ph, l.shape[0]) - 6
+                of, to = (np.s_[(y - ch) // 2 : (y - ch) // 2 + ch, (x - cw) // 2 : (x - cw) // 2 + cw] for y, x in (l.shape[:2], (ph, pw)))
+                # Only what is written, so that no edge of the old size shows.
+                soft_ = np.minimum(1, np.minimum(np.arange(cw), np.arange(cw)[::-1]) / 10)[None, :, None] * much * inner[to]
+                light[to] += (l[of] - l[4, 60]) * soft_
+                through[to] += (t[of] - t[4, 60]) * soft_
+        return (w - pw) // 2, round(lerp(ay + al.shape[0], by + bl.shape[0])) - ph, light, through
+
+    def frame(i, k):
+        a, b, j = bars[i], bars[(i + 1) % 4], (i + 1) % 4
+        wall, soft = (getattr(scenes[i], v) * (1 - k) + getattr(scenes[j], v) * k for v in ('wall', 'soft'))
+        parts = []
+        for n, (p, q) in enumerate(zip(a.parts, b.parts)):
+            if n == 1:
+                parts.append(pill(p, q, k))
+                continue
+            # Its colours change with the light. One that is wider in the next scene keeps the side towards the pill.
+            if p[2].shape == q[2].shape:
+                light, through = p[2] * (1 - k) + q[2] * k, p[3] * (1 - k) + q[3] * k
+            else:
+                light, through = (p if k < 0.5 else q)[2:]
+            side = (lambda o: o[0] + o[2].shape[1]) if n == 0 else (lambda o: o[0])
+            x = side(p) * (1 - k) + side(q) * k - (light.shape[1] if n == 0 else 0)
+            parts.append((round(x), p[1], light, through))
+        shade = np.zeros((h, w), np.float32)
+        for x, y, light, _ in parts:
+            shade[h + y : h + y + light.shape[0], x : x + light.shape[1]] = shape(light.shape[1], light.shape[0], 20)[..., 0]
+        dark = np.asarray(Image.fromarray((shade * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(12)), np.float32)[..., None] / 255
+        img = wall * (1 - 0.4 * dark)
+        for x, y, light, through in parts:
+            at = np.s_[h + y : h + y + light.shape[0], x : x + light.shape[1]]
+            inside = shape(light.shape[1], light.shape[0], 20)
+            img[at] = light + through * (soft[at] * inside + img[at] * (1 - inside))
+        img = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
         img.paste(sign, ((w - sign.width) // 2, 96), sign)
         return img
 
-    with ThreadPoolExecutor(4) as pool:
-        stills = list(pool.map(still, PHASES, tells))
     frames, times = [], []
-    for a, b in zip(stills, stills[1:] + stills[:1]):
-        frames.append(a)
-        times.append(stay)
-        for n in range(1, steps):
+    for i in range(4):
+        for n in range(steps):
             k = n / steps
-            frames.append(Image.blend(a, b, k * k * (3 - 2 * k)))
-            times.append(step)
+            frames.append(frame(i, k * k * (3 - 2 * k)))
+            times.append(stay if n == 0 else step)
     # Every frame whole: what is left of the one before shows as squares.
     frames[0].save(OUT / 'banner.webp', save_all=True, append_images=frames[1:], duration=times, loop=0, quality=80, method=4, kmin=0, kmax=1)
+    # Some moments of it, to look at.
+    sheet = Image.new('RGB', (w, h * 6))
+    for n, (i, k) in enumerate([(0, 0), (0, 0.1), (0, 0.25), (0, 0.8), (1, 0.8), (3, 0.9)]):
+        sheet.paste(frame(i, k), (0, h * n))
+    sheet.save(TMP / 'banner-sheet.png')
 
 
 if __name__ == '__main__':
@@ -190,7 +274,7 @@ if __name__ == '__main__':
         Image.new('RGB', (64, 64), (v, v, v)).save(TMP / f'{name}.png')
     for name in PHASES:
         wall(name)
-    jobs = {'dark': [dark], 'light': [light], 'clipboard': [clipboard], 'features': features(), 'banner': [banner]}
+    jobs = {'dark': [dark], 'light': [light], 'clipboard': [clipboard], 'centred': [centred], 'features': features(), 'banner': [banner]}
     with ThreadPoolExecutor(4) as pool:
         for done in [pool.submit(j) for name in sys.argv[1:] or jobs for j in jobs[name]]:
             done.result()

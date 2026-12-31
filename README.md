@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar from dawn to night, while the pill shows lyrics, a message, a download and a timer"></p>
+<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar from dawn to night: the pill shows lyrics, a greeting, a message and a timer, stays in the middle, and the others move with it"></p>
 <h1 align="center">Smooth, my version</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
 <p align="center"><a href="#what-i-changed">What I changed</a> · <a href="#what-it-costs">What it costs</a> · <a href="#privacy">Privacy</a> · <a href="#getting-it">Getting it</a> · <a href="#credits">Credits</a></p>
@@ -50,6 +50,10 @@ the landscape behind is painted for them and does not come with it.
 <p align="center"><img src="docs/images/features/wallpaper-settings.jpg" width="88%" alt="The settings for a wallpaper that follows the sun"></p>
 
 **A wallpaper that follows the sun,** without another program for it.
+
+<p align="center"><img src="docs/images/features/centred.jpg" width="100%" alt="The bar with a wide pill, a smaller one and the smallest, each in the middle of the screen"></p>
+
+**The pill stays in the middle,** and what is beside it closes the gap when it becomes small.
 
 <table>
   <tr>
