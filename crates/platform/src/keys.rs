@@ -429,8 +429,8 @@ fn mask_key() -> bool {
 
 fn press(v: VIRTUAL_KEY, up: bool) -> INPUT {
     let mut flags = if up { KEYEVENTF_KEYUP } else { Default::default() };
-    if matches!(v, VK_LEFT | VK_RIGHT | VK_LWIN) {
-        // Without this the arrows are those of the number pad.
+    if matches!(v, VK_LEFT | VK_RIGHT | VK_LWIN | VK_END) {
+        // Without this the arrows and End are those of the number pad.
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() } } }

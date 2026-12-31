@@ -412,6 +412,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Quick(Quick::Wifi)
         }
         "bluetooth" => What::Quick(Quick::Bluetooth),
+        "batteries" => {
+            use smooth_core::{bluetooth::DeviceKind, hub::Reading};
+            let one = |name: &str, kind, percent| Reading { name: name.into(), kind, percent, at: os::util::now() };
+            st.net.devices.clear();
+            st.hub = vec![one("Logitech LIGHTSPEED", DeviceKind::Mouse, 90), one("HyperX Cloud III Wireless", DeviceKind::Headphones, 72), one("Phone", DeviceKind::Phone, 18)];
+            What::Quick(Quick::Devices)
+        }
         "bluetooth-asked" => {
             st.net.asked = [(1, false, false), (2, true, false), (3, true, true)].map(|(n, connect, failed)| os::net::Asked { device: n, connect, failed }).into();
             What::Quick(Quick::Bluetooth)

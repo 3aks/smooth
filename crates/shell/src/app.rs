@@ -287,6 +287,8 @@ pub struct App {
     used_up: HashMap<(String, String, i64), f32>,
     /// The files with limits of one's own.
     sources: Vec<(String, Option<os::files::Watch>)>,
+    /// Watches what Battery Hub writes.
+    hub: Vec<os::files::Watch>,
     agents: [AgentsOf; Maker::ALL.len()],
     /// The app whose message was clicked, and the window that was in front then.
     pub unanswered: Option<(String, isize)>,
@@ -496,6 +498,7 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             sources: vec![],
+            hub: vec![],
             agents: Default::default(),
             unanswered: None,
             blinks: Default::default(),
@@ -592,6 +595,7 @@ impl App {
         // To the very end.
         std::mem::forget(os::files::watch(&util::data_dir(), move || link.send(Msg::DataChanged)));
         a.watch_sources();
+        a.hub = jobs::watch_hub(&a.link);
         a.refresh_apps();
         os::wallpaper::watch(a.link.post(|()| Msg::DesktopChanged));
         a.wallpaper();
@@ -1627,6 +1631,12 @@ impl App {
             }
             // One connection is reported many times.
             Msg::Device => self.device_came(1500),
+            Msg::Hub(v) => {
+                if st.hub != v {
+                    st.hub = v;
+                    self.dirty |= topic::NET;
+                }
+            }
             Msg::Brightness(v) => {
                 if self.tells_brightness() {
                     self.brightness_shown(v);

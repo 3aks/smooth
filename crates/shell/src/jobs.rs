@@ -57,6 +57,8 @@ pub enum Msg {
     Net(os::net::Net),
     /// A Bluetooth device has connected or left.
     Device,
+    /// Battery Hub has read batteries.
+    Hub(Vec<smooth_core::hub::Reading>),
     Screens(Vec<os::power::Screen>),
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),
@@ -666,6 +668,28 @@ pub fn watch_source(link: &Link, path: &str) -> Option<os::files::Watch> {
             link.send(Msg::MoreLimits);
         }
     })
+}
+/// Tells what Battery Hub knows, now and whenever it has read a battery, for as long as the answer is kept. Version 3 has a folder
+/// of its own and leaves that of version 2 behind, so the file written last counts.
+pub fn watch_hub(link: &Link) -> Vec<os::files::Watch> {
+    let Some(root) = std::env::var_os("APPDATA").map(PathBuf::from) else { return vec![] };
+    let dirs: Vec<PathBuf> = ["battery-hub", "battery-hub-rust"].iter().map(|d| root.join(d)).filter(|d| d.is_dir()).collect();
+    let files: Vec<PathBuf> = dirs.iter().map(|d| d.join("battery-hub.json")).collect();
+    let watch = |dir: &PathBuf| {
+        let (link, files, mut last) = (link.clone(), files.clone(), None);
+        let mut look = move || {
+            let newest = files.iter().filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f))).max();
+            let Some((at, file)) = newest.filter(|(at, _)| last != Some(*at)) else { return };
+            // It may be busy for a moment. Then the next change tells.
+            if let Some(t) = os::util::read(file) {
+                last = Some(at);
+                link.send(Msg::Hub(smooth_core::hub::read(&t)));
+            }
+        };
+        look();
+        os::files::watch(dir, look)
+    };
+    dirs.iter().filter_map(watch).collect()
 }
 /// A page that was asked for before.
 struct Page {

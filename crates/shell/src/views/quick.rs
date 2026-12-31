@@ -230,6 +230,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             PAD * 2.0 + tiles_height(tiles(st, true).len(), WIDE) + sliders * 48.0 + small_height(st) + drives_height(st) + foot_height(st)
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
+        Quick::Devices => (PAD * 2.0 + 48.0 + st.batteries().len().max(1) as f32 * 52.0).min(440.0),
         Quick::Vpn => (PAD * 2.0 + 48.0 + (st.net.vpns.len() as f32 * 48.0).max(150.0) + 46.0).min(440.0),
         Quick::Tray => (PAD * 2.0 + 48.0 + every_tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
@@ -257,6 +258,11 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         }
         Quick::Wifi => wifi(ui, a),
         Quick::Bluetooth => bluetooth(ui, a),
+        Quick::Devices => {
+            let mut a = a;
+            head(ui, &mut a, tr("Batteries of devices"), None);
+            ui.out.body = Some((a, ui.st.batteries().len() as f32 * 52.0));
+        }
         Quick::Vpn => {
             let mut a = a;
             head(ui, &mut a, "VPN", None);
@@ -794,6 +800,20 @@ pub fn body(ui: &mut Ui, q: Quick) {
                     None => (if d.connected { tr("Connected") } else { tr("Paired") }, c.dim),
                 };
                 line(ui, r, (Tile::Bluetooth, device_glyph(d.kind)), &d.name, (sub, col), d.connected, d.battery, device(st, d));
+            }
+        }
+        Quick::Devices => {
+            for d in st.batteries() {
+                let r = a.cut_top(52.0).inset(0.0, 3.0);
+                let v = d.battery.unwrap_or(0);
+                ui.plate(r, 14.0, c.card);
+                let mut q = r.inset(14.0, 0.0);
+                ui.p.icon(device_glyph(d.kind), q.cut_left(20.0), 16.0, c.text);
+                q.cut_left(12.0);
+                ui.right(&smooth_core::i18n::percent(v), q.cut_right(44.0), 13.0, 600, if v > 20 { c.text } else { device_color(v, &c) });
+                ui.p.icon(g::BATTERY[(v as usize / 10).min(10)], q.cut_right(28.0), 17.0, device_color(v, &c));
+                q.cut_right(8.0);
+                ui.text(&d.name, q, 13.0, 600, c.text);
             }
         }
         Quick::Vpn => {

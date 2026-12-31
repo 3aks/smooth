@@ -67,6 +67,8 @@ pub enum Quick {
     Tray,
     Wifi,
     Bluetooth,
+    /// The batteries of all devices.
+    Devices,
     Vpn,
     Sound,
     Power,
@@ -663,6 +665,8 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub mixer: bool,
     pub net: os::net::Net,
+    /// What Battery Hub knows about batteries, if it is there.
+    pub hub: Vec<smooth_core::hub::Reading>,
     pub battery: Option<os::power::Battery>,
     /// Not 0 while Windows saves energy, see `Ev::Saver`.
     pub saver: u8,
@@ -838,6 +842,10 @@ pub struct NoteRow {
     pub open: bool,
 }
 impl State {
+    /// Every device that is there with its battery, whoever told us.
+    pub fn batteries(&self) -> Vec<smooth_core::bluetooth::Bluetooth> {
+        smooth_core::hub::batteries(&self.net.devices, &self.hub, os::util::now())
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -885,6 +893,7 @@ impl State {
             sound: Default::default(),
             mixer: false,
             net: Default::default(),
+            hub: vec![],
             battery: None,
             saver: 0,
             can_hibernate: false,
