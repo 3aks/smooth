@@ -19,9 +19,9 @@ Everything here is on top of 0.7.1.
 
 | | What it does | What it costs |
 |---|---|---|
-| **f.lux in quick settings** | A tile with a page of its own, like the one for the power plan: on and off, brightness, seven colours. It takes the place of the power plan and night light tiles, which can be added again under *Settings → Quick settings*. | One thread that sleeps until the panel opens or you click |
+| **f.lux in quick settings** | A tile with a page of its own, like the one for the power plan: on and off, brightness, seven colours. While f.lux is not running, the night light of Windows is there instead. [How it works](#how-fluxs-tile-works) | One thread that sleeps until the panel opens or you click |
 | **Wallpaper that follows the sun** | Does what [WinDynamicDesktop](https://github.com/t1m0thyj/WinDynamicDesktop) does and reads its themes. Where the sun stands is worked out on your PC. Under *Settings → Appearance → Wallpaper*. | One timer until the next picture. WinDynamicDesktop itself kept 47 MB here |
-| **Lyrics word by word** | The words light up as they are sung, in the pill and in the panel | Some processor time while a song with lyrics plays, see below |
+| **Lyrics word by word** | The words light up as they are sung, in the pill and in the panel. [How it works](#how-the-lyrics-work) | Some processor time while a song with lyrics plays, see below |
 | **Batteries of mice and controllers** | Rings by the clock and a panel, from the tray icons of SignalRGB and other programs that write a percentage there, or from [Battery Hub](https://github.com/battery-hub/battery-hub) | Reads text that is there anyway. The device is never asked: a second program asking a mouse can cut off a held button |
 | **Clean memory** | In the right-click menu of the bar. Gives back memory that programs hold but do not use, except the one in front | Nothing until you click. Then a short burst of page faults, see below |
 | **AB Download Manager** | The pill tells when it has finished a file, wherever it saved it. Under *Settings → Notifications* | Two threads that sleep until Windows says that a file has changed |
@@ -32,6 +32,48 @@ New texts are in all 40 languages. What I left out of the other fork, and why: L
 more of the graphics card, and its reading of mouse batteries, because it asks the mouse.
 
 <p align="center"><img src="docs/images/flux.png" width="38%" alt="The page for f.lux in quick settings"> <img src="docs/images/wallpaper-settings.png" width="58%" alt="The settings for a wallpaper that follows the sun"></p>
+
+The power plan tile is not among the first ones any more. It can be added again under *Settings → Quick settings*.
+
+I wrote these changes with the help of AI (Claude).
+
+### How f.lux's tile works
+
+For anyone, or any AI, who wants to do the same. f.lux has no interface for other programs, so this uses what can be seen from outside:
+
+1. **Is it running?** Look for a window of the class `ytWindow` that belongs to `flux.exe`. If there is none, show the night light of Windows
+   in its place and stop here.
+2. **Which colour?** `HKCU\Software\Michael Herf\flux\Preferences` has three, in kelvin: `Outdoor` (day), `Indoor` (evening) and `Late` (night). The one in use
+   is the one closest to what the screen gets, from `GetDeviceGammaRamp`. Ask it with a device context of one monitor (`CreateDCW` with its name): the one of
+   `GetDC(None)` fails with several monitors.
+3. **Change it** by pressing its own shortcuts. Writing to the registry does nothing while f.lux runs.
+
+   | | |
+   |---|---|
+   | <kbd>Alt</kbd>+<kbd>End</kbd> | off for an hour, or on again |
+   | <kbd>Alt</kbd>+<kbd>PgUp</kbd> / <kbd>PgDn</kbd> | brighter, darker |
+   | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>PgUp</kbd> / <kbd>PgDn</kbd> | colder, warmer, by 250 K |
+
+   For a colour, press until the value in the registry is there. f.lux writes it within some 15 ms. Give up if nothing changes in 250 ms.
+4. **Cost nothing.** Read only when the panel opens or somebody clicks, on a thread that sleeps otherwise.
+
+The code: [`core/src/flux.rs`](crates/core/src/flux.rs) (which colour, which way), [`platform/src/flux.rs`](crates/platform/src/flux.rs) (registry, screen, keys),
+[`shell/src/views/quick.rs`](crates/shell/src/views/quick.rs) (`flux_page`, and `tiles` for the way back to night light).
+
+### How the lyrics work
+
+The look follows [am-lyrics](https://github.com/binimum/am-lyrics). That is a component for web pages, so none of its code is in here; the words come from
+[lrc.red](https://lrc.red), one of the sources it uses.
+
+1. Ask `https://lrc.red/match.json?track=…&artist=…&duration=…`, and take a song only if its name and length fit.
+2. Get `https://lrc.red/s/<isrc>.song.json`, with the `isrc` from that answer. It says when each syllable is sung.
+3. If there is none, take the lines from [LRCLIB](https://lrclib.net), as 0.7.1 does.
+4. Let the compositor light the line up from word to word, in step with the position the player reports.
+
+am-lyrics has more sources. Spicy Lyrics is left out on purpose: it is protected by a check for robots (Cloudflare Turnstile), which needs a browser and
+should not be worked around.
+
+The code: [`core/src/lyrics.rs`](crates/core/src/lyrics.rs).
 
 ## What it does
 
@@ -368,7 +410,7 @@ The film and the banner above are code too: see [`film`](film).
 - [123gg456atonix/smooth](https://github.com/123gg456atonix/smooth): the idea and the way of *Clean memory*, and the safety fixes in the power
   messages, the file dialog and the colour picker. The first goes back to MemoryOptimizer by sarasen33pl-bit (MIT).
 - [WinDynamicDesktop](https://github.com/t1m0thyj/WinDynamicDesktop) by Timothy Johnson: the format of the themes. None of its code or pictures are in here.
-- [lrc.red](https://lrc.red) and [LRCLIB](https://lrclib.net): the lyrics.
+- [am-lyrics](https://github.com/binimum/am-lyrics) by binimum: the look of the lyrics. [lrc.red](https://lrc.red) and [LRCLIB](https://lrclib.net): the lyrics.
 - [Battery Hub](https://github.com/battery-hub/battery-hub), [Wireless Device Battery Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor),
   SignalRGB, [f.lux](https://justgetflux.com) and [AB Download Manager](https://github.com/amir1376/ab-download-manager): the programs this one works with.
 
