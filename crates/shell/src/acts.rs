@@ -654,6 +654,10 @@ impl App {
             Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
 
             Act::Wallpaper(p) => {
+                // Or the sun would take it away again.
+                if self.st.cfg.desktop.dynamic {
+                    self.set(|c| c.desktop.dynamic = false);
+                }
                 let (x, y) = self.screen(at.monitor).map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
                 util::thread("set wallpaper", move || {
                     wallpaper::set(&p, x, y);

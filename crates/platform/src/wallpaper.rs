@@ -1,7 +1,9 @@
 //! The desktop picture: which it is, what it looks like, and changing it.
 use crate::image::{self, Pixels};
-use crate::util::{take, thread};
+use crate::util::{self, take, thread};
 use crate::Post;
+use smooth_core::sun::Theme;
+use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::{RECT, WAIT_OBJECT_0};
 use windows::Win32::System::Com::*;
@@ -117,6 +119,62 @@ pub fn set(path: &str, x: i32, y: i32) -> bool {
         None => unsafe { d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path)) },
     };
     desktop().and_then(change).is_ok()
+}
+
+/// Change the picture of all screens, unless it is there already.
+pub fn set_all(path: &Path) -> bool {
+    let path = path.to_string_lossy();
+    let change = |d: IDesktopWallpaper| unsafe {
+        // Empty while the screens have different ones.
+        if d.GetWallpaper(PCWSTR::null()).map(take).is_ok_and(|now| now.eq_ignore_ascii_case(&path)) {
+            return Ok(());
+        }
+        d.SetWallpaper(PCWSTR::null(), &HSTRING::from(&*path))
+    };
+    desktop().and_then(change).is_ok()
+}
+
+/// Where the themes that follow the sun are.
+pub fn themes_dir() -> PathBuf {
+    util::data_dir().join("themes")
+}
+/// Their names.
+pub fn themes() -> Vec<String> {
+    let mut all: Vec<String> =
+        std::fs::read_dir(themes_dir()).into_iter().flatten().flatten().filter(|d| d.path().join(THEME).is_file()).map(|d| d.file_name().to_string_lossy().into_owned()).collect();
+    all.sort();
+    all
+}
+pub fn theme(name: &str) -> Option<Theme> {
+    // A name, and not a way to somewhere else.
+    let own = Path::new(name).components().count() == 1 && !name.starts_with('.');
+    own.then(|| std::fs::read_to_string(themes_dir().join(name).join(THEME)).ok()).flatten().and_then(|t| Theme::read(&t))
+}
+const THEME: &str = "theme.json";
+/// Copy the themes of WinDynamicDesktop, which go with it when it is removed, and take over the place it was told.
+pub fn take_over() -> Option<(f64, f64)> {
+    let _ = std::fs::create_dir_all(themes_dir());
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    let of_store = base.join(r"Packages\38719TimothyJohnson.WinDynamicDesktop_rfarkse4rn21a\LocalState");
+    let from = [of_store, base.join("WinDynamicDesktop")].into_iter().find(|d| d.join("themes").is_dir())?;
+    for theme in std::fs::read_dir(from.join("themes")).into_iter().flatten().flatten().filter(|d| d.path().join(THEME).is_file()) {
+        let to = themes_dir().join(theme.file_name());
+        if !to.exists() {
+            // Under another name until all of it is there.
+            let part = themes_dir().join(format!(".{}", theme.file_name().to_string_lossy()));
+            let copy = || -> std::io::Result<()> {
+                std::fs::create_dir_all(&part)?;
+                for f in std::fs::read_dir(theme.path())?.flatten().filter(|f| f.path().is_file()) {
+                    std::fs::copy(f.path(), part.join(f.file_name()))?;
+                }
+                std::fs::rename(&part, &to)
+            };
+            if copy().is_err() {
+                let _ = std::fs::remove_dir_all(&part);
+            }
+        }
+    }
+    smooth_core::sun::place(&std::fs::read_to_string(from.join("settings.json")).ok()?)
 }
 
 /// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.

@@ -1,4 +1,8 @@
 # What this build looks like when it is started for the first time. Everything else is as in `Config::default`.
+# Nothing goes online before somebody switches it on.
+[general]
+updates = false
+
 [look]
 theme = "dark"
 font = "Inter"
@@ -8,6 +12,9 @@ speed = "relaxed"
 order = ["pill"]
 left = ["apps"]
 right = ["ai", "tray", "status", "show-desktop"]
+
+[quick]
+tiles = ["network", "bluetooth", "sound", "flux", "quiet", "focus", "theme", "screenshot", "colour-picker", "cast", "accessibility"]
 
 [status]
 devices = true

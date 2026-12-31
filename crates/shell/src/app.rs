@@ -115,6 +115,8 @@ pub enum Tick {
     Rescan,
     /// Switch night light, once the clicks have stopped.
     Night,
+    /// The next picture that follows the sun is due.
+    Sun,
     /// Read the batteries of the devices with a ring.
     Devices,
     Weather,
@@ -604,6 +606,7 @@ impl App {
         a.refresh_apps();
         os::wallpaper::watch(a.link.post(|()| Msg::DesktopChanged));
         a.wallpaper();
+        a.sun();
         a.power();
         let now = Instant::now();
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
@@ -1085,6 +1088,7 @@ impl App {
                 self.st.night = os::night::get();
                 self.dirty |= topic::POWER;
             }
+            Tick::Sun => self.sun(),
             Tick::Devices => {
                 let _ = self.to.net.send(net::Cmd::Devices);
                 // A headset only tells its battery some time after it has connected.
@@ -1254,6 +1258,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
+                self.after(Tick::Sun, 2000);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
                 }
@@ -1950,6 +1955,20 @@ impl App {
                 }
             }
             Msg::DesktopChanged => self.wallpaper(),
+            Msg::Sun(s) => {
+                st.themes = s.themes;
+                self.dirty |= topic::VIEW;
+                // Something else may have been chosen meanwhile, and that has its own answer.
+                if s.of == self.st.cfg.desktop && s.of.dynamic {
+                    match s.next {
+                        Some(secs) => self.later(Tick::Sun, secs as u64 * 1000 + 500),
+                        None => self.cancel(Tick::Sun),
+                    }
+                    if s.place.is_some() {
+                        self.set(|c| c.desktop.place = s.place);
+                    }
+                }
+            }
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
@@ -2055,6 +2074,13 @@ impl App {
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
         self.dirty = topic::ALL;
+    }
+    /// Show the picture for where the sun stands now.
+    fn sun(&mut self) {
+        self.cancel(Tick::Sun);
+        if self.st.cfg.desktop.dynamic {
+            jobs::sun(&self.link, self.st.cfg.desktop.clone(), self.st.cfg.weather.town.as_ref().map(|t| (t.lat, t.lon)));
+        }
     }
     pub fn wallpaper(&self) {
         let glass = self.wallpaper_glass();
@@ -3567,6 +3593,9 @@ impl App {
         if was.pill.quiet != now.pill.quiet {
             media::quiet(&now.pill.quiet);
             let _ = self.to.media.send(media::Cmd::Sessions);
+        }
+        if was.desktop != now.desktop || now.desktop.dynamic && was.weather.town != now.weather.town {
+            self.sun();
         }
         if was.alerts.downloads != now.alerts.downloads {
             os::downloads::stop();

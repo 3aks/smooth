@@ -322,6 +322,7 @@ fn known<'a, D: Deserializer<'a>, T: DeserializeOwned>(d: D) -> Result<Vec<T>, D
 pub struct Config {
     pub general: General,
     pub look: Look,
+    pub desktop: Desktop,
     pub bar: Bar,
     pub switcher: Switcher,
     pub quick: QuickCfg,
@@ -444,6 +445,18 @@ pub struct Switcher {
     pub this_screen: bool,
     /// Alt and the key above Tab goes through the windows of the app in front.
     pub same_app: bool,
+}
+
+/// The picture of the desktop.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Desktop {
+    /// It follows the sun.
+    pub dynamic: bool,
+    /// The folder of its pictures among the themes. Empty is the first one there.
+    pub theme: String,
+    /// Latitude and longitude, if they are not those of the town for the weather. They never leave this computer.
+    pub place: Option<(f64, f64)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1372,6 +1385,7 @@ impl Config {
         let mut c = Config {
             general: section(&t, "general"),
             look: section(&t, "look"),
+            desktop: section(&t, "desktop"),
             bar: section(&t, "bar"),
             switcher: section(&t, "switcher"),
             quick: section(&t, "quick"),
@@ -1616,7 +1630,11 @@ mod tests {
         assert!(c.status.devices && c.pill.progress && c.pill.lyrics);
         assert!(c.quick.tiles.contains(&Tile::Flux) && !c.quick.tiles.contains(&Tile::Power) && !c.quick.tiles.contains(&Tile::NightLight));
         assert_eq!((c.look.theme, c.look.font.as_str(), c.look.speed, c.ai.detail), (Theme::Dark, "Inter", MotionSpeed::Relaxed, Detail::Marks));
-        assert_eq!(Config { look: Look::default(), bar: Bar::default(), status: Status::default(), pill: PillCfg::default(), ai: Ai::default(), ..c }, Config::default());
+        assert!(!c.general.updates);
+        assert_eq!(
+            Config { general: General::default(), look: Look::default(), bar: Bar::default(), status: Status::default(), quick: QuickCfg::default(), pill: PillCfg::default(), ai: Ai::default(), ..c },
+            Config::default()
+        );
     }
     #[test]
     fn a_week_begins_as_before() {

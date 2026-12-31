@@ -98,6 +98,8 @@ pub enum Menu {
     SecondCalendar,
     /// The typefaces to choose from.
     Fonts,
+    /// The pictures that follow the sun.
+    Themes,
     /// The screens to change the settings for.
     Screens,
     /// The ways to show the date.
@@ -748,6 +750,8 @@ pub struct State {
     /// The virtual desktops, known while the bar has something to do with them.
     pub desks: os::desks::Desks,
     pub wallpapers: Vec<String>,
+    /// Those that follow the sun, once they were looked for.
+    pub themes: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
 
@@ -960,6 +964,7 @@ impl State {
             desktops: Default::default(),
             desks: Default::default(),
             wallpapers: vec![],
+            themes: vec![],
             recent: vec![],
             timer: None,
             tab: Tab::Stash,
