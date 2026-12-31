@@ -1,5 +1,5 @@
 # What this build looks like when it is started for the first time. Everything else is as in `Config::default`.
-# Nothing goes online before somebody switches it on.
+# New versions are only looked for once somebody switches that on.
 [general]
 updates = false
 

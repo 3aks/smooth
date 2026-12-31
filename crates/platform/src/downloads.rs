@@ -94,6 +94,22 @@ fn follow(dir: &Path, what: FILE_NOTIFY_CHANGE, me: u32, mut tell: impl FnMut(FI
 mod tests {
     use super::*;
     #[test]
+    fn hears_of_a_file_that_is_written() {
+        let dir = std::env::temp_dir().join(format!("smooth-follow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (at, me) = (dir.clone(), WATCH.load(Relaxed));
+        std::thread::spawn(move || follow(&at, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE, me, |_, name| drop(tx.send(name))));
+        // As AB Download Manager does it: under another name first. Again until the watch has begun.
+        let heard = (0..50).any(|_| {
+            std::fs::write(dir.join("7.tmp"), "{}").unwrap();
+            std::fs::rename(dir.join("7.tmp"), dir.join("7.json")).unwrap();
+            std::iter::from_fn(|| rx.recv_timeout(std::time::Duration::from_millis(100)).ok()).any(|n| n == "7.json")
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(heard);
+    }
+    #[test]
     fn reads_what_windows_writes_down() {
         let entry = |next: u32, action: u32, name: &str| {
             let name: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
