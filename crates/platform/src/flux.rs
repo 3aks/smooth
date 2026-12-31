@@ -54,11 +54,6 @@ fn running() -> Option<String> {
     }
     None
 }
-/// Where it is installed, for one user or for all.
-fn installed() -> Option<String> {
-    let of = |folder| Some(format!(r"{}\{}", std::env::var(folder).ok()?, r"FluxSoftware\Flux\flux.exe"));
-    ["LOCALAPPDATA", "ProgramFiles(x86)", "ProgramFiles"].into_iter().filter_map(of).find(|p| std::path::Path::new(p).is_file())
-}
 /// The colours for the day, the evening and the night.
 fn kept() -> [u16; 3] {
     let of = |name, usual| util::reg_u32(HKEY_CURRENT_USER, KEPT, name).and_then(|k| k.try_into().ok()).unwrap_or(usual);
@@ -86,17 +81,14 @@ struct Flux {
 }
 impl Flux {
     fn look(&mut self) -> Option<Look> {
-        let there = running().is_some();
-        if !there && installed().is_none() {
-            return None;
-        }
+        running()?;
         let (kept, seen) = (kept(), seen());
         let fresh = |at: Instant| at.elapsed() < FADE;
         let on = match self.asked {
             Some((on, at)) if fresh(at) => on,
             // It may have been switched on again elsewhere, and then the screen gets less blue.
-            Some((false, at)) if there && at.elapsed() < PAUSE => seen.is_some_and(|k| k < 6000),
-            _ => there,
+            Some((false, at)) if at.elapsed() < PAUSE => seen.is_some_and(|k| k < 6000),
+            _ => true,
         };
         let slot = match self.slot {
             Some((i, at)) if fresh(at) || !on => i,
@@ -109,11 +101,7 @@ impl Flux {
         let Some(now) = self.look().filter(|l| l.on != on) else { return };
         // While it is off, the screen does not tell which colour it will come back with.
         self.slot = kept().iter().position(|k| *k == now.kelvin).map(|i| (i, Instant::now()));
-        let done = match running() {
-            Some(_) => keys::shortcut(&[VK_MENU], VK_END),
-            None => installed().is_some_and(|p| util::run(&p, "/noshow", false)),
-        };
-        if done {
+        if keys::shortcut(&[VK_MENU], VK_END) {
             self.asked = Some((on, Instant::now()));
         }
     }
@@ -151,7 +139,7 @@ impl Flux {
                 keys::shortcut(&[VK_MENU], if up { VK_PRIOR } else { VK_NEXT });
             }
             Ask::Open => {
-                if let Some(p) = running().or_else(installed) {
+                if let Some(p) = running() {
                     util::run(&p, "", false);
                 }
             }
@@ -159,7 +147,7 @@ impl Flux {
     }
 }
 
-/// Does and tells all that away from the interface, and sleeps until it is asked. `None` if there is no f.lux.
+/// Does and tells all that away from the interface, and sleeps until it is asked. `None` while f.lux is not running.
 pub fn start(post: Post<Option<Look>>) -> Sender<Ask> {
     let (tx, rx) = channel::<Ask>();
     util::thread("f.lux", move || {

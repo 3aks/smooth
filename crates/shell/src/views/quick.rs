@@ -192,7 +192,13 @@ pub fn useful(st: &State, t: Tile) -> bool {
 }
 /// Those of one kind that are shown, in their order.
 fn tiles(st: &State, wide: bool) -> Vec<Tile> {
-    st.cfg.quick.tiles.iter().copied().filter(|t| t.wide() == wide && useful(st, *t)).collect()
+    let chosen = &st.cfg.quick.tiles;
+    let there = |t: Tile| match t {
+        // Without f.lux it is the night light of Windows, as it would be without this tile.
+        Tile::Flux if !useful(st, t) => Some(Tile::NightLight).filter(|n| !chosen.contains(n)),
+        _ => Some(t).filter(|t| useful(st, *t)),
+    };
+    chosen.iter().filter_map(|t| there(*t)).filter(|t| t.wide() == wide).collect()
 }
 const WIDE: (usize, f32) = (2, 62.0);
 const SMALL: (usize, f32) = (4, 66.0);
@@ -1034,13 +1040,23 @@ mod tests {
         assert!(matches!(&spot.alt, Act::Url(url) if url == "ms-settings:display"));
     }
     #[test]
+    fn without_f_lux_there_is_the_night_light() {
+        let mut st = crate::ui::tests::state();
+        st.cfg.quick.tiles = vec![Tile::Network, Tile::Flux, Tile::Quiet];
+        st.flux = Some(Look { on: false, kelvin: 3400 });
+        assert_eq!((tiles(&st, true), tiles(&st, false)), (vec![Tile::Network, Tile::Flux], vec![Tile::Quiet]), "paused, but there");
+        st.flux = None;
+        assert_eq!((tiles(&st, true), tiles(&st, false)), (vec![Tile::Network], vec![Tile::NightLight, Tile::Quiet]));
+        st.cfg.quick.tiles.push(Tile::NightLight);
+        assert_eq!(tiles(&st, false), [Tile::Quiet, Tile::NightLight], "once is enough");
+    }
+    #[test]
     fn every_tile_that_was_chosen_is_there_and_answers() {
         use crate::ui::tests::{screen, state, Easel};
         let easel = Easel::new();
         let mut st = state();
         st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: None });
         st.flux = Some(Look { on: true, kelvin: 3400 });
-        assert!(!useful(&State { flux: None, ..state() }, Tile::Flux), "nobody needs it without f.lux");
         let ctx = screen(1080.0);
         for n in 0..=Tile::ALL.len() {
             st.cfg.quick.tiles = Tile::ALL[..n].to_vec();

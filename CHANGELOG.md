@@ -8,6 +8,7 @@ those who use Smooth: what they will notice, in plain words.
 ### New
 
 - f.lux has a tile with its own page in quick settings: on and off, brightness and seven colours.
+  While f.lux is not running, the night light of Windows is there instead.
 - The wallpaper can follow the sun, with the themes of WinDynamicDesktop. Yours and your place are taken over the first time, if you have it.
 - Lyrics light up word by word, in the pill and in the panel.
 - Batteries of mice, headsets and controllers from the tray icons of SignalRGB and other programs, and from Battery Hub.
