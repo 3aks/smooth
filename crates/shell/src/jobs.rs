@@ -61,6 +61,7 @@ pub enum Msg {
     Hub(Vec<smooth_core::hub::Reading>),
     Screens(Vec<os::power::Screen>),
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
+    Flux(Option<os::flux::Look>),
     InUse(os::privacy::InUse),
     /// Windows is in Xbox mode, or no longer.
     Xbox(bool),

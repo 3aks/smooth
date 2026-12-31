@@ -17,7 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
-use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, desks, flux, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 
@@ -542,6 +542,18 @@ impl App {
                 self.st.night = Some(on);
                 // Windows may miss one of two changes made at the same time.
                 self.later(Tick::Night, 150);
+                self.dirty |= topic::POWER;
+            }
+            Act::Flux(ask) => {
+                // Shown at once; what came of it is told a moment later.
+                if let Some(l) = &mut self.st.flux {
+                    match ask {
+                        flux::Ask::Switch(on) => l.on = on,
+                        flux::Ask::Colour(kelvin) => *l = flux::Look { on: true, kelvin },
+                        _ => {}
+                    }
+                }
+                let _ = self.to.flux.send(ask);
                 self.dirty |= topic::POWER;
             }
             Act::AllDark(on) => {

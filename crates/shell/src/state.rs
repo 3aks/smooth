@@ -72,6 +72,7 @@ pub enum Quick {
     Vpn,
     Sound,
     Power,
+    Flux,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -348,6 +349,7 @@ pub enum Act {
     /// Connect a VPN, or let it go.
     Vpn(String, bool),
     Night(bool),
+    Flux(os::flux::Ask),
     /// Windows and the apps, not our own theme.
     AllDark(bool),
     /// Connect a paired device, or let it go.
@@ -677,6 +679,8 @@ pub struct State {
     pub all_dark: bool,
     /// Whether night light is on, if we can tell.
     pub night: Option<bool>,
+    /// What f.lux does, if there is one.
+    pub flux: Option<os::flux::Look>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
     /// The drives that can be pulled out, and the numbers of those that somebody wants to.
@@ -908,6 +912,7 @@ impl State {
             mode: None,
             all_dark: false,
             night: None,
+            flux: None,
             plans: vec![],
             drives: vec![],
             ejecting: vec![],

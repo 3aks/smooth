@@ -4,8 +4,9 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Theme, Tile};
 use smooth_core::i18n::{pair, tr};
-use smooth_core::{rect, Rect};
+use smooth_core::{flux, rect, Rect};
 use smooth_platform::drives::Drive;
+use smooth_platform::flux::{Ask, Look};
 use smooth_platform::net::{Bluetooth, Wifi};
 use smooth_platform::power::Mode;
 use smooth_platform::vpn;
@@ -145,6 +146,7 @@ pub fn tile(t: Tile) -> (char, &'static str) {
         Tile::Sound => (g::SPEAKER, tr("Sound")),
         Tile::Power => (g::SPEED, tr("Power")),
         Tile::Vpn => (g::VPN, "VPN"),
+        Tile::Flux => (g::NIGHT, "f.lux"),
         Tile::Quiet => (g::BELL, tr("Do not disturb")),
         Tile::Focus => (g::FOCUS, tr("Focus")),
         Tile::Theme => (g::BRUSH, tr("Theme")),
@@ -182,7 +184,11 @@ fn page(t: Tile) -> Act {
 }
 /// Whether this computer has any use for it.
 pub fn useful(st: &State, t: Tile) -> bool {
-    t != Tile::BatterySaver || st.battery.is_some()
+    match t {
+        Tile::BatterySaver => st.battery.is_some(),
+        Tile::Flux => st.flux.is_some(),
+        _ => true,
+    }
 }
 /// Those of one kind that are shown, in their order.
 fn tiles(st: &State, wide: bool) -> Vec<Tile> {
@@ -238,6 +244,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             let above = if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 };
             PAD * 2.0 + 48.0 + above + 28.0 + (st.plans.len() as f32 * 42.0).min(260.0) + 44.0
         }
+        Quick::Flux => PAD * 2.0 + 48.0 + 40.0 + 12.0 + 28.0 + flux::COLOURS.len() as f32 * 42.0 + 44.0,
     };
     (W, h.min(ctx.h - 24.0))
 }
@@ -282,6 +289,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)));
         }
         Quick::Power => power(ui, a),
+        Quick::Flux => flux_page(ui, a),
     }
 }
 
@@ -401,6 +409,11 @@ fn wide_tile(ui: &mut Ui, r: Rect, t: Tile) {
                 None => on.map_or(tr("Not connected"), |v| &v.name),
             };
             wide(ui, r, t, g::VPN, "VPN", sub, on.is_some(), dial(st), Some(open(Quick::Vpn)));
+        }
+        Tile::Flux => {
+            let look = st.flux.filter(|l| l.on);
+            let sub = look.map_or(tr("Off").into(), |l| kelvin(l.kelvin));
+            wide(ui, r, t, g::NIGHT, "f.lux", &sub, look.is_some(), open(Quick::Flux), Some(open(Quick::Flux)));
         }
         _ => {}
     }
@@ -690,6 +703,45 @@ fn power(ui: &mut Ui, mut a: Rect) {
     ui.out.body = Some((a, st.plans.len() as f32 * 42.0));
 }
 
+fn kelvin(k: u16) -> String {
+    format!("{k} K")
+}
+/// What f.lux calls its colours.
+fn colour_name(kelvin: u16) -> &'static str {
+    match kelvin {
+        6500 => tr("Daylight"),
+        5000 => tr("Sunlight"),
+        4200 => tr("Fluorescent"),
+        3400 => tr("Halogen"),
+        2300 => tr("Dim light bulb"),
+        1900 => tr("Candle"),
+        _ => tr("Embers"),
+    }
+}
+fn flux_page(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let look = st.flux.unwrap_or(Look { on: false, kelvin: 6500 });
+    head(ui, &mut a, "f.lux", Some((look.on, Act::Flux(Ask::Switch(!look.on)))));
+    // How bright f.lux makes the screen it does not tell, only that it goes up or down.
+    let mut r = a.cut_top(40.0);
+    ui.plate(r, 12.0, c.card);
+    r = r.inset(14.0, 0.0);
+    for (glyph, label, up) in [(g::ADD, tr("Brighter"), true), (g::LESS, tr("Darker"), false)] {
+        ui.icon_button(r.cut_right(32.0).center(32.0, 32.0), glyph, label, Act::Flux(Ask::Brighter(up)));
+        r.cut_right(4.0);
+    }
+    ui.p.icon(g::SUN, r.cut_left(20.0), 15.0, c.text);
+    r.cut_left(10.0);
+    ui.text(tr("Brightness"), r, 13.0, 400, c.text);
+    a.cut_top(12.0);
+    let mut r = a.cut_top(28.0).inset(4.0, 0.0);
+    ui.right(&kelvin(look.kelvin), r.cut_right(70.0), 12.5, 400, c.dim);
+    ui.text(tr("Colours"), r, 12.5, 600, c.dim);
+    ui.button(a.cut_bottom(36.0), None, tr("Settings"), Kind::Normal, Act::Flux(Ask::Open));
+    a.cut_bottom(8.0);
+    ui.out.body = Some((a, flux::COLOURS.len() as f32 * 42.0));
+}
+
 fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
     let c = ui.c;
     if on {
@@ -843,6 +895,12 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 choice(ui, a.cut_top(42.0).inset(0.0, 2.0), &p.name, p.active, Act::Plan(p.id));
             }
         }
+        Quick::Flux => {
+            for k in flux::COLOURS {
+                let on = st.flux.is_some_and(|l| l.on && flux::is(l.kelvin, k));
+                choice(ui, a.cut_top(42.0).inset(0.0, 2.0), colour_name(k), on, Act::Flux(Ask::Colour(k)));
+            }
+        }
         Quick::Main if st.mixer => sessions(ui, a),
         Quick::Main => small_tiles(ui, a),
     }
@@ -981,6 +1039,8 @@ mod tests {
         let easel = Easel::new();
         let mut st = state();
         st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: None });
+        st.flux = Some(Look { on: true, kelvin: 3400 });
+        assert!(!useful(&State { flux: None, ..state() }, Tile::Flux), "nobody needs it without f.lux");
         let ctx = screen(1080.0);
         for n in 0..=Tile::ALL.len() {
             st.cfg.quick.tiles = Tile::ALL[..n].to_vec();

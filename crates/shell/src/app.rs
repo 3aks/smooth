@@ -235,6 +235,7 @@ pub struct Services {
     pub desks: Option<os::desks::Watch>,
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
+    pub flux: Sender<os::flux::Ask>,
     pub stats: Sender<Option<stats::Ask>>,
     pub clips: Sender<()>,
     pub loader: Loader,
@@ -468,10 +469,13 @@ impl App {
             desks: None,
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
+            flux: os::flux::start(link.post(Msg::Flux)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
+        // Whether there is one decides whether it has a tile.
+        let _ = to.flux.send(os::flux::Ask::Refresh);
         let writer = {
             let link = link.clone();
             store::Writer::new(move |p| link.send(Msg::NotSaved(p.to_path_buf())))
@@ -2814,7 +2818,14 @@ impl App {
                 self.st.now = util::local_now();
             }
             What::Quick(q) => {
-                let _ = self.to.power.send(power::Pick::Refresh);
+                let has = |t| *q == Quick::Main && self.st.cfg.quick.tiles.contains(&t);
+                // Nobody reads anything for a tile that is not there.
+                if *q == Quick::Power || has(Tile::Power) {
+                    let _ = self.to.power.send(power::Pick::Refresh);
+                }
+                if *q == Quick::Flux || has(Tile::Flux) {
+                    let _ = self.to.flux.send(os::flux::Ask::Refresh);
+                }
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
                     Quick::Wifi | Quick::Bluetooth => {

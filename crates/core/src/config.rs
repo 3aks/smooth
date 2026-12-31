@@ -266,6 +266,7 @@ pub enum Tile {
     Sound,
     Power,
     Vpn,
+    Flux,
     Quiet,
     Focus,
     Theme,
@@ -289,6 +290,7 @@ impl Tile {
         Tile::Sound,
         Tile::Power,
         Tile::Vpn,
+        Tile::Flux,
         Tile::Quiet,
         Tile::Focus,
         Tile::Theme,
@@ -306,7 +308,7 @@ impl Tile {
     ];
     /// The wide ones come first, and also say how things stand.
     pub fn wide(self) -> bool {
-        matches!(self, Tile::Network | Tile::Bluetooth | Tile::Sound | Tile::Power | Tile::Vpn)
+        matches!(self, Tile::Network | Tile::Bluetooth | Tile::Sound | Tile::Power | Tile::Vpn | Tile::Flux)
     }
 }
 
@@ -1612,6 +1614,7 @@ mod tests {
         assert_eq!((&c.bar.left[..], &c.bar.order[..]), (&[Island::Apps][..], &[Island::Pill][..]));
         assert_eq!(c.bar.right, [Island::Ai, Island::Tray, Island::Status, Island::ShowDesktop]);
         assert!(c.status.devices && c.pill.progress && c.pill.lyrics);
+        assert!(c.quick.tiles.contains(&Tile::Flux) && !c.quick.tiles.contains(&Tile::Power) && !c.quick.tiles.contains(&Tile::NightLight));
         assert_eq!((c.look.theme, c.look.font.as_str(), c.look.speed, c.ai.detail), (Theme::Dark, "Inter", MotionSpeed::Relaxed, Detail::Marks));
         assert_eq!(Config { look: Look::default(), bar: Bar::default(), status: Status::default(), pill: PillCfg::default(), ai: Ai::default(), ..c }, Config::default());
     }
