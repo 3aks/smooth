@@ -863,6 +863,12 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
                     }
                 }
                 let o = ui.done();
+                if let (Some(s), Some((r, t, style))) = (&o.sung, &o.verse) {
+                    p.text(t, *r, *style);
+                    p.clip(rect(r.x, r.y, s.reached(Instant::now()), r.h));
+                    p.text(t, *r, TextStyle { color: s.lit, ..*style });
+                    p.unclip();
+                }
                 if let Some((r, q)) = o.ring {
                     p.stroke(r, q, 2.0, st.pal.accent);
                 }

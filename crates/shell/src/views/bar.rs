@@ -1205,6 +1205,29 @@ const LYRIC: f32 = 440.0;
 pub fn singing(st: &State) -> bool {
     st.lyrics.as_ref().is_some_and(|l| !l.is_empty()) && st.music().is_some_and(|t| t.playing)
 }
+/// The words of the line that are still to come.
+pub fn unsung(text: Color) -> Color {
+    text.alpha(text.a * 0.45)
+}
+/// How the words of a line light up that begins `left` from the left and has `room` in all. `None` if it lights up as a whole.
+pub fn by_word(ui: &Ui, t: &smooth_platform::media::Track, l: &smooth_core::lyrics::Line, size: f32, left: f32, room: f32) -> Option<Sung> {
+    if l.words.is_empty() || !ui.st.moves() || ui.st.saving() || reads_rtl(&l.text) {
+        return None;
+    }
+    let (mut steps, mut x) = (vec![], left);
+    for w in &l.words {
+        steps.push((w.from, x));
+        x = (left + ui.p.measure(&l.text[..w.end], size, 600)).min(room);
+        steps.push((w.to, x));
+    }
+    let mut sung = Sung { steps, lit: ui.c.text, at: t.at, position: t.position };
+    if !t.playing {
+        // It stays as far as it was sung.
+        let far = sung.reached(t.at).max(left);
+        sung.steps = vec![(0.0, left), (0.0, far)];
+    }
+    Some(sung)
+}
 fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     let sings = st.line().and_then(|i| st.lyrics.as_ref()?.get(i)).filter(|l| !l.text.is_empty());
     let line = sings.map(|l| l.text.as_str());
@@ -1217,16 +1240,9 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     let size = [14.5, 13.5, 12.5, 11.5].into_iter().find(|s| ui.p.measure(line, *s, 600) <= r.w).unwrap_or(11.5);
     let high = if below.is_empty() { r.center(r.w, 22.0) } else { rect(r.x, 5.0, r.w, 20.0) };
     // Word by word, as far as they are timed. What is read from right to left lights up as a whole.
-    let words = sings.map_or(&[][..], |l| &l.words).iter().filter(|_| st.moves() && !st.saving() && !reads_rtl(line));
     let left = ((high.w - ui.p.measure(line, size, 600)) / 2.0).max(0.0);
-    let (mut steps, mut x) = (vec![], left);
-    for w in words {
-        steps.push((w.from, x));
-        x = (left + ui.p.measure(&line[..w.end], size, 600)).min(high.w);
-        steps.push((w.to, x));
-    }
-    let color = if steps.is_empty() { ui.c.text } else { ui.c.text.alpha(ui.c.text.a * 0.45) };
-    ui.out.sung = (!steps.is_empty()).then_some(Sung { steps, lit: ui.c.text, at: t.at, position: t.position });
+    ui.out.sung = sings.and_then(|l| by_word(ui, t, l, size, left, high.w));
+    let color = if ui.out.sung.is_none() { ui.c.text } else { unsung(ui.c.text) };
     ui.out.verse = Some((high, line.into(), Ui::style(size, 600, color, Align::Center)));
     ui.center(&below, rect(r.x, 24.0, r.w, 15.0), 11.0, 400, ui.c.dim);
 }

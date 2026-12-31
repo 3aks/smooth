@@ -845,7 +845,10 @@ impl State {
     /// Every device that is there with its battery, whoever told us.
     pub fn batteries(&self) -> Vec<smooth_core::bluetooth::Bluetooth> {
         let now = os::util::now();
-        let told: Vec<_> = self.hub.iter().cloned().chain(self.signal_rgb(now)).collect();
+        // The two have different names for a device. What SignalRGB says is new, and Battery Hub may have been closed.
+        let mut told = self.signal_rgb(now);
+        let more: Vec<_> = self.hub.iter().filter(|r| told.iter().all(|t| t.kind != r.kind)).cloned().collect();
+        told.extend(more);
         smooth_core::hub::batteries(&self.net.devices, &told, now)
     }
     /// The devices whose level SignalRGB shows in the tray.
