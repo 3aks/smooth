@@ -1,9 +1,13 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
+<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar from dawn to night, while the pill shows lyrics, a message, a download and a timer"></p>
 <h1 align="center">Smooth, my version</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
 <p align="center"><a href="#what-i-changed">What I changed</a> · <a href="#what-it-costs">What it costs</a> · <a href="#privacy">Privacy</a> · <a href="#getting-it">Getting it</a> · <a href="#credits">Credits</a></p>
 
-![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
+![Dark theme: Start, home panel and quick settings above the bar](docs/images/dark.jpg)
+
+> **Tailored to my own taste.** I made this version for my PC and the way I use it: which islands are on the bar, what quick settings show, the
+> typeface, and what is on or off at the start. Nearly all of it can be changed in the settings, but if you want something made for everyone,
+> take the [original](https://github.com/fursonek/smooth).
 
 This is my own build of [Smooth by fursonek](https://github.com/fursonek/smooth), made from its version 0.7.1. It also uses work from
 [123gg456atonix's fork](https://github.com/123gg456atonix/smooth). Nearly all of the program is theirs; what I added or changed is listed
@@ -15,7 +19,50 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 ## What I changed
 
-Everything here is on top of 0.7.1.
+Everything here is on top of 0.7.1. The pictures on this page are drawn by this version itself, with made-up data;
+the landscape behind is painted for them and does not come with it.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/features/flux.jpg" alt="The page for f.lux in quick settings: on and off, brightness, seven colours"></td>
+    <td width="50%" align="center"><img src="docs/images/features/night-light.jpg" alt="Quick settings with the night light tile of Windows"></td>
+  </tr>
+  <tr>
+    <td><strong>f.lux in quick settings.</strong> On and off, brightness, and seven colours from daylight to embers.</td>
+    <td><strong>Without f.lux</strong> the night light of Windows is there instead.</td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/images/features/lyrics-pill.jpg" width="100%" alt="The pill with the line that is being sung, lit up to the word"></p>
+
+<table>
+  <tr>
+    <td width="56%" align="center"><img src="docs/images/features/lyrics.jpg" alt="The player with its list of lyrics"></td>
+    <td width="44%" align="center"><img src="docs/images/features/batteries.jpg" alt="The batteries of a mouse, headphones and a phone"></td>
+  </tr>
+  <tr>
+    <td><strong>Lyrics word by word,</strong> in the pill and in the panel.</td>
+    <td><strong>Batteries of mice, headphones and controllers,</strong> as a panel and as rings by the clock.</td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/images/features/sun.jpg" width="100%" alt="The same wallpaper at dawn, by day, at dusk and at night"></p>
+<p align="center"><img src="docs/images/features/wallpaper-settings.jpg" width="88%" alt="The settings for a wallpaper that follows the sun"></p>
+
+**A wallpaper that follows the sun,** without another program for it.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/features/clean-memory.jpg" alt="The right-click menu of the bar with Clean memory"></td>
+    <td width="50%" align="center"><img src="docs/images/features/download.jpg" alt="The pill telling that a file has been downloaded"></td>
+  </tr>
+  <tr>
+    <td><strong>Clean memory</strong> in the right-click menu of the bar.</td>
+    <td><strong>AB Download Manager:</strong> the pill tells when a file is there, and opens it or its folder.</td>
+  </tr>
+</table>
+
+### What each of them does and costs
 
 | | What it does | What it costs |
 |---|---|---|
@@ -26,16 +73,24 @@ Everything here is on top of 0.7.1.
 | **Clean memory** | In the right-click menu of the bar. Gives back memory that programs hold but do not use, except the one in front | Nothing until you click. Then a short burst of page faults, see below |
 | **AB Download Manager** | The pill tells when it has finished a file, wherever it saved it. Under *Settings → Notifications* | Two threads that sleep until Windows says that a file has changed |
 | **Safety fixes** | Checks for what Windows hands over in power messages, the file dialog and the colour picker | Nothing |
+| **Inter as the typeface** | See [below](#why-inter) | Nothing |
 | **First start** | Another layout, dark, lyrics on, and no looking for new versions | |
 
 New texts are in all 40 languages. What I left out of the other fork, and why: Liquid Glass, because by its own notes it takes some 55 MB and
 more of the graphics card, and its reading of mouse batteries, because it asks the mouse.
 
-<p align="center"><img src="docs/images/flux.png" width="38%" alt="The page for f.lux in quick settings"> <img src="docs/images/wallpaper-settings.png" width="58%" alt="The settings for a wallpaper that follows the sun"></p>
-
 The power plan tile is not among the first ones any more. It can be added again under *Settings → Quick settings*.
 
-I wrote these changes with the help of AI (Claude).
+I wrote these changes with the help of AI (Claude). For the pictures on this page it also went by the `apple-design` skill, notes on type and
+layout from Apple's design talks.
+
+### Why Inter
+
+My version uses [Inter](https://rsms.me/inter/) as its main typeface, because I like how Apple's interfaces look and Inter is close in style to San Francisco,
+the font of macOS and iOS: plain shapes, tall small letters, easy to read at small sizes. It is free, under the SIL Open Font License.
+
+It does not come with Smooth, so install it first. Without it, Segoe UI Variable of Windows is used. Any other typeface can be picked under
+*Settings → Appearance → Typeface*.
 
 ### How f.lux's tile works
 
@@ -144,7 +199,7 @@ While a USB stick, a card or an external disk is plugged in, it has a line there
 goes to the next. The clock can have seconds and other dates, the batteries of your Bluetooth devices can be small rings, and what
 you do not need can be hidden, all under *Settings → Islands*.
 
-![Light theme: weather, home panel and Start](docs/images/light.jpg)
+![Light theme: weather, home panel with lyrics, and f.lux](docs/images/light.jpg)
 
 Colours follow the wallpaper. There is a dark and a light theme, keyboard control everywhere, names and values for screen readers,
 and no movement when Windows is told to show no animations, or when you switch them off in Smooth alone.
