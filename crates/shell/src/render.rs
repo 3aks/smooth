@@ -355,6 +355,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
+        "quick-no-flux" => {
+            st.flux = None;
+            What::Quick(Quick::Main)
+        }
         "quick-drives" => {
             let disk = |letter, label: &str, free: u64| os::stats::Disk { letter, label: label.into(), free: free << 30, total: 256 << 30, busy: 0.0 };
             st.drives = vec![os::drives::Drive { number: 2, disks: vec![disk('E', "Holiday", 28)] }, os::drives::Drive { number: 3, disks: vec![disk('F', "Backup", 81), disk('G', "Photos", 40)] }];
@@ -427,7 +431,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             use smooth_core::{bluetooth::DeviceKind, hub::Reading};
             let one = |name: &str, kind, percent| Reading { name: name.into(), kind, percent, at: os::util::now() };
             st.net.devices.clear();
-            st.hub = vec![one("Logitech LIGHTSPEED", DeviceKind::Mouse, 90), one("HyperX Cloud III Wireless", DeviceKind::Headphones, 72), one("Phone", DeviceKind::Phone, 18)];
+            st.hub = vec![one("Mouse", DeviceKind::Mouse, 90), one("Headphones", DeviceKind::Headphones, 72), one("Phone", DeviceKind::Phone, 18)];
             What::Quick(Quick::Devices)
         }
         "bluetooth-asked" => {
