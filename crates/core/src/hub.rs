@@ -24,6 +24,7 @@ fn kind(said: &str, name: &str) -> DeviceKind {
             _ if has(&["keyboard", "keypad"]) => DeviceKind::Keyboard,
             _ if has(&["headset", "headphone", "earbud", "airpods", "buds", "cloud", "arctis"]) => DeviceKind::Headphones,
             _ if has(&["controller", "gamepad", "joy-con", "dualsense", "dualshock", "gulikit"]) => DeviceKind::Gamepad,
+            _ if has(&["viper", "deathadder", "basilisk", "naga", "g305", "g502", "g703", "g903", "mx master", "aerox"]) => DeviceKind::Mouse,
             _ if has(&["phone", "galaxy", "pixel", "ultra"]) => DeviceKind::Phone,
             _ if has(&["speaker"]) => DeviceKind::Speaker,
             _ if has(&["mouse", "lightspeed", "superlight"]) => DeviceKind::Mouse,
@@ -56,18 +57,65 @@ pub fn read(json: &str) -> Vec<Reading> {
     v.get("devices").and_then(Value::as_object).into_iter().flat_map(|d| d.values()).filter_map(one).collect()
 }
 
-/// What the battery icon of SignalRGB says of its device: "PRO 2 LIGHTSPEED", and under it "40% Battery, Draining". SignalRGB asks
-/// the device already, and a second program that asks can make a wireless mouse let go of its buttons.
-pub fn signal_rgb(pin_key: &str, tip: &str, now: i64) -> Option<Reading> {
-    if !pin_key.starts_with("app:signalrgb:") {
-        return None;
+/// Whether an icon in the tray belongs to SignalRGB.
+fn by_signal_rgb(pin_key: &str) -> bool {
+    pin_key.starts_with("app:signalrgb:")
+}
+/// The devices whose battery an icon in the tray tells, by what it says when pointed at: "PRO 2 LIGHTSPEED", and under it
+/// "40% Battery, Draining", or "Headset: 80%" in a program for batteries. Whoever shows the icon asks the device already, and
+/// one more program that asks can make a wireless mouse let go of its buttons.
+fn from_icon(pin_key: &str, tip: &str, now: i64) -> Vec<Reading> {
+    let program = pin_key.to_lowercase();
+    let ours = |after: &str| match by_signal_rgb(&program) {
+        // It has other icons too.
+        true => after.trim_start().starts_with("Battery"),
+        false => program.contains("battery") || tip.to_lowercase().contains("battery"),
+    };
+    let (mut out, mut above) = (vec![], "");
+    for line in tip.lines() {
+        let Some((before, after)) = line.split_once('%') else {
+            above = line;
+            continue;
+        };
+        let name = before.trim_end().trim_end_matches(|c: char| c.is_ascii_digit());
+        let percent = before.trim_end()[name.len()..].parse::<u8>().ok().filter(|p| *p <= 100);
+        // The name stands before the level, or else above it.
+        let name = [name, above].map(bare).into_iter().find(|n| !n.is_empty());
+        if let (Some(percent), Some(name), true) = (percent, name, ours(after)) {
+            out.push(Reading { name: name.into(), kind: kind("", name), percent, at: now });
+        }
     }
-    let (before, after) = tip.rsplit_once('%')?;
-    let name = before.trim_end_matches(|c: char| c.is_ascii_digit());
-    let percent = before[name.len()..].parse().ok().filter(|p| *p <= 100)?;
-    let name = name.trim();
-    let ours = after.trim_start().starts_with("Battery") && !name.is_empty();
-    ours.then(|| Reading { name: name.into(), kind: kind("", name), percent, at: now })
+    out
+}
+/// A name without what leads over to the level: "Mouse" of "Mouse - Battery level: ". Nothing is left of a computer's own battery.
+fn bare(name: &str) -> &str {
+    let mut name = name.trim();
+    loop {
+        let was = name;
+        name = name.trim_end_matches(|c: char| c.is_whitespace() || ":-–—,;(|=·".contains(c));
+        for word in ["battery", "level"] {
+            let at = name.len().saturating_sub(word.len());
+            if name.get(at..).is_some_and(|end| end.eq_ignore_ascii_case(word)) {
+                name = &name[..at];
+            }
+        }
+        if name == was {
+            return name;
+        }
+    }
+}
+/// The devices all icons in the tray tell of, given as key and text.
+pub fn from_tray<'a>(icons: impl Iterator<Item = (&'a str, &'a str)>, now: i64) -> Vec<Reading> {
+    let (first, rest): (Vec<_>, Vec<_>) = icons.partition(|(key, _)| by_signal_rgb(key));
+    let of = |icons: Vec<(&str, &str)>| icons.into_iter().flat_map(|(key, tip)| from_icon(key, tip, now)).collect::<Vec<_>>();
+    joined(of(first), of(rest))
+}
+/// What one program tells, and of another one only the kinds of devices the first says nothing about: each has its own names, so
+/// that a mouse both know would be there twice.
+pub fn joined(mut first: Vec<Reading>, more: Vec<Reading>) -> Vec<Reading> {
+    let kinds: Vec<_> = first.iter().map(|r| r.kind).collect();
+    first.extend(more.into_iter().filter(|r| !kinds.contains(&r.kind)));
+    first
 }
 
 /// Every device that is there with its battery: those Windows knows, and what Battery Hub adds to them. One that both know is
@@ -108,7 +156,7 @@ mod tests {
 
     #[test]
     fn reads_the_battery_icon_of_signal_rgb() {
-        let read = |tip| signal_rgb("app:signalrgb:any", tip, 7).map(|r| (r.name, r.kind, r.percent, r.at));
+        let read = |tip| from_icon("app:signalrgb:any", tip, 7).pop().map(|r| (r.name, r.kind, r.percent, r.at));
         let mouse = |percent| Some(("PRO 2 LIGHTSPEED".to_string(), DeviceKind::Mouse, percent, 7));
         assert_eq!(read("PRO 2 LIGHTSPEED\n40% Battery, Draining"), mouse(40));
         assert_eq!(read("PRO 2 LIGHTSPEED\r\n100% Battery, Charging (Full)"), mouse(100));
@@ -116,7 +164,27 @@ mod tests {
         for nothing in ["", "SignalRGB", "40% Battery, Draining", "Mouse\n% Battery", "Mouse\n400% Battery", "Mouse\n40% brightness"] {
             assert_eq!(read(nothing), None, "{nothing}");
         }
-        assert_eq!(signal_rgb("app:other:1", "Mouse\n40% Battery, Draining", 7), None);
+    }
+
+    #[test]
+    fn reads_the_icons_of_other_programs_that_tell_a_battery() {
+        let read = |key, tip| from_icon(key, tip, 7).into_iter().map(|r| (r.name, r.percent)).collect::<Vec<_>>();
+        let one = |name: &str, percent| vec![(name.to_string(), percent)];
+        assert_eq!(read("app:batteryhub-taskbar:3", "Viper V3 Pro: 64% (asleep)"), one("Viper V3 Pro", 64));
+        assert_eq!(read("app:other:1", "Arctis Nova – Battery level: 80 %"), one("Arctis Nova", 80));
+        assert_eq!(read("app:batteries:1", "Mouse battery 40%\nHeadset battery 90%"), [one("Mouse", 40), one("Headset", 90)].concat());
+        // The computer's own battery is no device, and not everything in percent is a battery.
+        for (key, tip) in [("app:batterybar:1", "Battery: 45% remaining"), ("app:other:1", "Speakers: 40%"), ("app:other:1", "Battery saver"), ("app:batteryhub:1", "CPU: 300%")] {
+            assert_eq!(read(key, tip), [], "{tip}");
+        }
+    }
+
+    #[test]
+    fn signal_rgb_comes_first_and_others_add_what_it_does_not_know() {
+        let icons = [("app:batteryhub:1", "G Pro 2 mouse: 38%"), ("app:batteryhub:2", "Arctis: 80%"), ("app:signalrgb:1", "PRO 2 LIGHTSPEED\n40% Battery, Draining")];
+        let names = |icons: &[(&'static str, &'static str)]| from_tray(icons.iter().copied(), 7).into_iter().map(|r| (r.name, r.percent)).collect::<Vec<_>>();
+        assert_eq!(names(&icons), [("PRO 2 LIGHTSPEED".to_string(), 40), ("Arctis".to_string(), 80)]);
+        assert_eq!(names(&icons[..2]), [("G Pro 2 mouse".to_string(), 38), ("Arctis".to_string(), 80)], "and stand in for it when it is closed");
     }
 
     #[test]

@@ -3243,9 +3243,9 @@ impl App {
                 let blank = |i: &tray::Icon| i.image.as_ref().is_some_and(|p| p.bgra.iter().all(|b| *b == 0));
                 let seen = |i: &tray::Icon| self.st.tray.iter().any(|o| (o.hwnd, o.uid) == (i.hwnd, i.uid) && !blank(o));
                 let gone: Vec<_> = v.iter().filter(|i| i.available() && blank(i) && seen(i)).cloned().collect();
-                let told = self.st.signal_rgb(0);
+                let told = self.st.tray_batteries(0);
                 self.st.tray = v;
-                if self.st.signal_rgb(0) != told {
+                if self.st.tray_batteries(0) != told {
                     self.dirty |= topic::NET;
                 }
                 gone.into_iter().for_each(|i| self.blank(i));

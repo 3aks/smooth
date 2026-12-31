@@ -845,15 +845,13 @@ impl State {
     /// Every device that is there with its battery, whoever told us.
     pub fn batteries(&self) -> Vec<smooth_core::bluetooth::Bluetooth> {
         let now = os::util::now();
-        // The two have different names for a device. What SignalRGB says is new, and Battery Hub may have been closed.
-        let mut told = self.signal_rgb(now);
-        let more: Vec<_> = self.hub.iter().filter(|r| told.iter().all(|t| t.kind != r.kind)).cloned().collect();
-        told.extend(more);
+        // What the tray says is new, and Battery Hub may have been closed.
+        let told = smooth_core::hub::joined(self.tray_batteries(now), self.hub.clone());
         smooth_core::hub::batteries(&self.net.devices, &told, now)
     }
-    /// The devices whose level SignalRGB shows in the tray.
-    pub fn signal_rgb(&self, now: i64) -> Vec<smooth_core::hub::Reading> {
-        self.tray.iter().filter_map(|i| smooth_core::hub::signal_rgb(&i.pin_key, &i.tip, now)).collect()
+    /// The devices whose level SignalRGB or another program shows in the tray.
+    pub fn tray_batteries(&self, now: i64) -> Vec<smooth_core::hub::Reading> {
+        smooth_core::hub::from_tray(self.tray.iter().map(|i| (i.pin_key.as_str(), i.tip.as_str())), now)
     }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
